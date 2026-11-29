@@ -6,7 +6,9 @@ window.Sheet = (function () {
   const GAS_URL = window.GAS_URL || "";
   const APP_VERSION = (window.CURRICULUM && window.CURRICULUM.version) || "dev";
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
-  const q = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+  /* 店舗コード付きの販売版では window.STORE_CODE() が店舗コードを返す。無ければ何も足さない */
+  const tenant = () => { const c = typeof window.STORE_CODE === "function" ? window.STORE_CODE() : ""; return c ? { store: c } : {}; };
+  const q = o => Object.entries(Object.assign({}, o, tenant())).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
 
   /* 名前＋合言葉で本人の記録を取りに行く。{ok, new, stages, diag, hard} / {error:"pin"} / {error:"offline"} */
   async function restore(name, pin, deviceId) {
@@ -23,13 +25,13 @@ window.Sheet = (function () {
     if (!queue.length) return { sent: 0 };
     const s = Store.load();
     if (!s.name || !s.pin) return { sent: 0, pending: queue.length };
-    const body = JSON.stringify({ kind: "progress", name: s.name, pin: s.pin, deviceId: s.deviceId, app: APP_VERSION, logs: queue });
+    const body = JSON.stringify({ ...tenant(), kind: "progress", name: s.name, pin: s.pin, deviceId: s.deviceId, app: APP_VERSION, logs: queue });
     try { await withTimeout(fetch(GAS_URL, { method: "POST", mode: "no-cors", body }), 20000); } catch (e) { return { sent: 0, pending: queue.length, error: String(e) }; }
     try {
       const r = await withTimeout(fetch(GAS_URL + "?" + q({ action: "ack", name: s.name, pin: s.pin, ids: queue.map(l => l.logId).join(",") })), 15000);
       const j = await r.json();
       if (j && Array.isArray(j.received)) { Store.dropFromQueue(j.received); return { sent: j.received.length, pending: queue.length - j.received.length }; }
-      if (j && (j.error === "pin" || j.error === "stopped" || j.error === "unknown")) return { sent: 0, pending: queue.length, pin: true, reason: j.error };
+      if (j && j.error && j.error !== "bad user") return { sent: 0, pending: queue.length, pin: true, reason: j.error };
     } catch (e) { }
     return { sent: 0, pending: queue.length, unconfirmed: true };
   }

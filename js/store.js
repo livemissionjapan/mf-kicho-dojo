@@ -2,7 +2,7 @@
  * v2：名前＋合言葉で本人を識別し、サーバー（スプレッドシート）から復元できる
  */
 window.Store = (function () {
-  const KEY = "kicho-dojo:v2";
+  const KEY = window.STORE_KEY || "kicho-dojo:v2"; // 同じドメインに別のアプリを置くときは、アプリごとに鍵を変える
   const empty = () => ({
     version: 2,
     name: "",

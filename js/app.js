@@ -15,9 +15,9 @@
   const XT = [INS, window.SHIKIN, window.ZAIMU].filter(x => x && x.chapters && x.chapters.length);
   const ALLCH = C.chapters.concat(...XT.map(x => x.chapters));
   const trackOf = ch => ch.track || "keiri";
-  const TRACK_NAME = { keiri: "記帳・決算の道" }; XT.forEach(x => TRACK_NAME[x.track] = x.name + "の道");
+  const TRACK_NAME = { keiri: C.trackName || "記帳・決算の道" }; XT.forEach(x => TRACK_NAME[x.track] = x.name + "の道");
   const trackFields = t => t === "keiri" ? C.fields : ((XT.find(x => x.track === t) || {}).fields || []);
-  const trackIntro = t => t === "keiri" ? "" : ((XT.find(x => x.track === t) || {}).intro || "");
+  const trackIntro = t => t === "keiri" ? (C.intro || "") : ((XT.find(x => x.track === t) || {}).intro || "");
   const diagOf = t => { const s = Store.load(); return t === "keiri" ? s.diag : (s.diagT || {})[t]; };
   const chaptersOf = t => ALLCH.filter(c => trackOf(c) === t);
   let homeTrack = "keiri";
@@ -131,11 +131,11 @@
     const CH = chaptersOf(homeTrack);
     const s = Store.load();
     $("#who-name").textContent = s.display || s.name;
-    $("#home-title").textContent = isK ? "ワールドマップ" : TRACK_NAME[homeTrack];
+    $("#home-title").textContent = isK ? (C.homeTitle || "ワールドマップ") : TRACK_NAME[homeTrack];
     $("#home-intro").textContent = trackIntro(homeTrack);
     if (homeTrack === "zaimu" && window.Finance) { $("#home-intro").insertAdjacentHTML("beforeend", ' <button class="d-btn" id="fin-room" type="button">読み物（視点・思考回路・知識カード）を開く</button>'); $("#fin-room").addEventListener("click", () => window.Finance.renderFinance()); }
     $("#diag-card").style.display = "";
-    $("#exam-card").style.display = isK ? "" : "none";
+    $("#exam-card").style.display = isK && C.exam ? "" : "none";
     const rate = overallRate(homeTrack);
     const bar = $("#ring-bar"); const len = 2 * Math.PI * 42;
     bar.style.strokeDasharray = len; bar.style.strokeDashoffset = len * (1 - rate);
@@ -145,7 +145,7 @@
     $("#home-sub").textContent = `クリア ${clearedN} / ${TS.length} ステージ・バッジ ${CH.filter(chapterDone).length} / ${CH.length}`;
     // 実力診断
     const dg = $("#diag-card"); const diagQs = diagQuestions(homeTrack); const dS = diagOf(homeTrack); const TF = trackFields(homeTrack);
-    const dAim = isK ? C.diagnostic.aim : `${diagQs.length}問で、${TF.length}つの分野のどこが得意でどこが苦手かを見える化します。クリア条件はありません`;
+    const dAim = isK && C.diagnostic.aim ? C.diagnostic.aim : `${diagQs.length}問で、${TF.length}つの分野のどこが得意でどこが苦手かを見える化します。クリア条件はありません`;
     if (!dS) {
       dg.innerHTML = `<div class="diag-hero">${pic(isK ? C.diagnostic.img : "", "cover")}<div><h2>実力診断で得意・苦手を知る</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても、下の章からすぐ始められます</p><button class="btn" id="diag-start" type="button">実力診断をはじめる</button></div></div>`;
     } else {
@@ -245,7 +245,8 @@
   }
   /* 実力診断の問題：記帳・決算は診断用の30問。ほかの道は各ステージの1問目を、道の順に（最大24問・毎回同じ問題を同じ順番で） */
   function diagQuestions(t) {
-    if (!t || t === "keiri") return qByStage.diag || [];
+    if ((!t || t === "keiri") && (qByStage.diag || []).length) return qByStage.diag;
+    t = t || "keiri";
     const picks = trackStages(t).filter(st => !st.base || st.base === st.id).map(st => (qByStage[st.id] || [])[0]).filter(Boolean);
     if (picks.length <= 24) return picks;
     return Array.from({ length: 24 }, (_, i) => picks[Math.floor(i * picks.length / 24)]);
@@ -482,7 +483,7 @@
   let rejected = "";
   function rejectMsg(reason) {
     rejected = reason || "pin";
-    const why = reason === "unknown" ? "このIDは登録されていない" : reason === "stopped" ? "このIDは今使えない設定になっている" : "パスが登録と違う";
+    const why = (C.rejectWhy || {})[reason] || (reason === "unknown" ? "このIDは登録されていない" : reason === "stopped" ? "このIDは今使えない設定になっている" : "パスが登録と違う");
     return why + "ため、記録を送れていません。結果はこの端末に残っています。管理者から受け取ったIDとパスでログインし直すと送信されます";
   }
   function relogin() {
@@ -497,9 +498,8 @@
     const btn = $("#name-go"); btn.disabled = true; $("#name-msg").textContent = "記録を確認しています…";
     const res = await Sheet.restore(name, pin, Store.load().deviceId);
     btn.disabled = false;
-    if (res.error === "pin") { $("#name-msg").textContent = "パスが違います（忘れたときは管理者へ）"; return; }
-    if (res.error === "stopped") { $("#name-msg").textContent = "このIDは今使えない設定になっています。石島さんに確認してください"; return; }
-    if (res.error === "unknown") { $("#name-msg").textContent = "このIDは登録されていません。管理者から受け取ったメールアドレスを入れてください"; return; }
+    const LOGIN_ERR = Object.assign({ pin: "パスが違います（忘れたときは管理者へ）", stopped: "このIDは今使えない設定になっています。管理者に確認してください", unknown: "このIDは登録されていません。管理者から受け取ったメールアドレスを入れてください" }, C.loginErrors || {});
+    if (res.error && res.error !== "offline" && LOGIN_ERR[res.error]) { $("#name-msg").textContent = LOGIN_ERR[res.error]; return; }
     Store.setUser(name, pin); if (res.display) { const st = Store.load(); st.display = res.display; Store.save(); }
     if (res.error === "offline") { $("#name-msg").textContent = ""; toast("通信できないので、この端末の記録だけで始めます"); }
     else if (res.ok && !res.new) { Store.merge(res); const n = Object.keys(res.stages || {}).length; toast(n ? `おかえりなさい。${n}ステージ分の記録を読み込みました` : "おかえりなさい"); }
@@ -516,7 +516,7 @@
   /* 1問を指定して開く（テストと管理者の確認用） */
   function showQuestion(id) {
     const q = qById[id]; if (!q) return false;
-    if (q.stage === "diag") startDiag(); else if (q.stage === C.exam.id) startExam(); else startStage(q.stage);
+    if (q.stage === "diag") startDiag(); else if (C.exam && q.stage === C.exam.id) startExam(); else startStage(q.stage);
     current.qs = [q].concat(current.qs.filter(x => x !== q)); current.i = 0; renderQuestion(); return true;
   }
 
@@ -566,9 +566,9 @@
     const insF = INS.fields || [];
     const has = fs => fs.some(f => fieldScore(f.id) != null);
     const chart = (title, fs) => `<div class="mp-chart"><h3>${esc(title)}</h3>${radar(fs)}${scoreList(fs)}${strongWeak(fs)}</div>`;
-    const charts = (has(C.fields) ? chart("記帳・決算の点数", C.fields) : "") + XT.map(x => has(x.fields || []) ? chart(x.name + "の点数", x.fields) : "").join("");
+    const charts = (has(C.fields) ? chart(C.scoreTitle || "記帳・決算の点数", C.fields) : "") + XT.map(x => has(x.fields || []) ? chart(x.name + "の点数", x.fields) : "").join("");
     host.innerHTML = `
-      <div class="mp-tiles">${tile("記帳・決算の道", "keiri")}${XT.map(x => tile(TRACK_NAME[x.track], x.track)).join("")}${["hard", "lucky"].map(k => `<button class="mp-tile mp-mark" data-marks="${k}" type="button"><span>${MARK[k].label}</span><b>${s[k].length}<small>問</small></b><small class="muted">${s[k].length ? "押すと一覧 →" : "まだありません"}</small></button>`).join("")}</div>
+      <div class="mp-tiles">${tile(TRACK_NAME.keiri, "keiri")}${XT.map(x => tile(TRACK_NAME[x.track], x.track)).join("")}${["hard", "lucky"].map(k => `<button class="mp-tile mp-mark" data-marks="${k}" type="button"><span>${MARK[k].label}</span><b>${s[k].length}<small>問</small></b><small class="muted">${s[k].length ? "押すと一覧 →" : "まだありません"}</small></button>`).join("")}</div>
       ${charts ? `<div class="mp-charts">${charts}</div>`
         : `<div class="mp-empty"><p class="muted">まだ記録がありません。好きな章から始めると、ここに進み具合と得意・苦手のグラフが出ます。実力診断を受けると、全分野の得意・苦手が一度に分かります。</p><button class="btn" id="mp-diag" type="button">実力診断を受ける</button></div>`}`;
     const b = host.querySelector("#mp-diag"); if (b) b.addEventListener("click", () => startDiag());
@@ -585,7 +585,7 @@
     window.Finance.renderTrack();
     // 端末に残っているID・パスが今も通るかを確かめる（通らないまま解くと、記録が送れない）
     Sheet.restore(s.name, s.pin, s.deviceId).then(res => {
-      if (res && (res.error === "pin" || res.error === "unknown" || res.error === "stopped")) { rejectMsg(res.error); relogin(); return; }
+      if (res && res.error && res.error !== "offline" && res.error !== "bad user") { rejectMsg(res.error); relogin(); return; }
       if (res && res.ok && !res.new && !res.offline) Store.merge(res);
       Sheet.flush().then(renderHomeQuiet);
     });

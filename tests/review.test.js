@@ -1,0 +1,126 @@
+/* 苦手克服と、物語の場面の見え方を確かめる
+ *  - 「たまたま当たった」は「むずかしかった」にまとめる（知識は運を実力に数えない）
+ *  - 間違えた問題とむずかしかった問題が「苦手克服」に集まり、まとめて解き直せる。2回続けて自信を持って正解したら外れる
+ *  - 送る記録に、間違えた問題（W:）と、自信を持って正解した数（fields._sure）が入る
+ *  - 物語の場面：絵が切れない／2〜3秒ごとに自動で次のせりふが出る */
+const test = require("node:test"), assert = require("node:assert/strict");
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const ROOT = path.resolve(__dirname, "..");
+const J = x => JSON.parse(JSON.stringify(x)); // vm の中の配列を、ふつうの配列にして比べる
+
+function storeWith(saved) {
+  const mem = {}; if (saved) mem["kicho-dojo:v2"] = JSON.stringify(saved);
+  const ctx = { console, JSON, Math, Date, localStorage: { getItem: k => mem[k] == null ? null : mem[k], setItem: (k, v) => { mem[k] = v; } }, crypto: { randomUUID: () => "u-" + Math.random() } };
+  ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js/store.js"), "utf8"), ctx);
+  return ctx.Store;
+}
+
+test("前に付けた「たまたま当たった」は「むずかしかった」に入る", () => {
+  const S = storeWith({ version: 2, name: "a", pin: "", deviceId: "d", stages: {}, diag: null, hard: ["q1"], lucky: ["q2", "q1"], queue: [] });
+  const s = S.load();
+  assert.deepEqual(J([...s.hard].sort()), ["q1", "q2"]);
+  assert.deepEqual(J(s.lucky), []);
+  assert.equal(S.isHard("q2"), true);
+});
+
+test("サーバーから戻すとき：L: はむずかしかった、W: は間違えた問題に入る", () => {
+  const S = storeWith();
+  S.merge({ stages: {}, hard: ["q1", "L:q2", "W:q3"] });
+  const s = S.load();
+  assert.deepEqual(J([...s.hard].sort()), ["q1", "q2"]);
+  assert.deepEqual(J(s.miss), ["q3"]);
+});
+
+test("間違えると苦手に入り、2回続けて自信を持って正解すると外れる", () => {
+  const S = storeWith();
+  S.answered("q1", false);
+  assert.deepEqual(J(S.weakList().map(x => x.id)), ["q1"]);
+  S.answered("q1", true);
+  assert.deepEqual(J(S.weakList().map(x => x.id)), ["q1"], "1回の正解ではまだ外れない");
+  S.answered("q1", false); S.answered("q1", true);
+  assert.deepEqual(J(S.weakList().map(x => x.id)), ["q1"], "間違えたら数え直し");
+  S.answered("q1", true);
+  assert.deepEqual(J(S.weakList()), [], "2回続けて正解で外れる");
+});
+
+test("正解しても「むずかしかった」を押したら、数え直して苦手に残る", () => {
+  const S = storeWith();
+  S.answered("q1", true); S.toggleHard("q1", true);
+  S.answered("q1", true);
+  assert.deepEqual(J(S.weakList().map(x => x.id)), ["q1"]);
+  assert.deepEqual(J(S.weakList()[0].why), ["hard"]);
+});
+
+/* ---------- 画面 ---------- */
+const { chromium } = require("playwright-core");
+const { start } = require("./support/mockgas");
+
+test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 180000 }, async t => {
+  const s = await start(); s.props.SELF_REGISTER = "1";
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+  t.after(async () => { await browser.close(); await s.close(); });
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const sent = []; page.on("request", r => { if (r.method() === "POST") { try { const b = JSON.parse(r.postData() || "{}"); if (b.kind === "progress") sent.push(...b.logs); } catch (e) { } } });
+  const errs = []; page.on("pageerror", e => errs.push(e.message));
+  await page.goto(s.url);
+  await page.fill("#name-input", "hanako@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go");
+  await page.waitForSelector("#track.active");
+
+  await t.test("物語：絵が切れず、2〜3秒ごとに自動でせりふが出る", async () => {
+    await page.click("#go-inshoku");
+    await page.waitForSelector("#scene-ov .scene-lines .tk, #scene-ov .scene-lines .tk-narr");
+    const n0 = await page.locator("#scene-ov .scene-lines > *").count();
+    await page.waitForTimeout(3300);
+    const n1 = await page.locator("#scene-ov .scene-lines > *").count();
+    assert.ok(n1 > n0, `押さなくても次のせりふが出る（${n0}→${n1}）`);
+    const fit = await page.evaluate(() => { const i = document.querySelector("#scene-ov .scene-pic"); const r = i.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, box: r.width / r.height, img: i.naturalWidth / i.naturalHeight }; });
+    assert.ok(fit.fit !== "cover" || Math.abs(fit.box - fit.img) < 0.03, `絵が上下で切れない（枠 ${fit.box.toFixed(2)}・絵 ${fit.img.toFixed(2)}・${fit.fit}）`);
+    await page.click("#scene-ov .scene-skip");
+  });
+
+  await t.test("答えたあとの印は「むずかしかった」1つだけ（たまたま当たったも含む）", async () => {
+    const qid = await page.evaluate(() => window.KichoDojo.Q.find(q => q.id.startsWith("qr1-") && q.type === "mc").id);
+    await page.evaluate(id => window.KichoDojo.showQuestion(id), qid);
+    await page.evaluate(() => { const q = window.KichoDojo.current.qs[window.KichoDojo.current.i]; const b = [...document.querySelectorAll("#q-body .choice")].find(x => Number(x.dataset.idx) === q.answer); b.click(); });
+    assert.equal(await page.locator("#q-fb [data-mark]").count(), 1);
+    assert.equal(await page.locator("#q-fb [data-mark=lucky]").count(), 0);
+    assert.match(await page.textContent("#q-fb .markbtns"), /たまたま/);
+  });
+
+  await t.test("間違えた問題が苦手克服に集まり、まとめて解き直せる。記録に W: と _sure が入る", async () => {
+    await page.evaluate(() => window.KichoDojo.startStage(window.KichoDojo.stagesFlat.find(s => s.chapter.id === "r1").id));
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const k = document.querySelector("#scene-ov .scene-skip"); if (k) k.click(); });
+    const n = await page.evaluate(() => window.KichoDojo.current.qs.length);
+    const wrongId = await page.evaluate(() => window.KichoDojo.current.qs[0].id);
+    for (let i = 0; i < n; i++) {
+      await page.evaluate(first => {
+        const c = window.KichoDojo.current, q = c.qs[c.i];
+        const bs = [...document.querySelectorAll("#q-body .choice")];
+        const b = first ? bs.find(x => Number(x.dataset.idx) !== q.answer) : bs.find(x => Number(x.dataset.idx) === q.answer);
+        if (b) b.click(); else { c.answered = true; }
+      }, i === 0);
+      if (i === 1) await page.click("#q-fb [data-mark=hard]"); // 2問目は正解したが自信がない
+      await page.click("#q-next");
+    }
+    await page.waitForSelector("#result.active");
+    await page.waitForTimeout(800);
+    const log = sent.find(l => l.stage && l.stage.startsWith("r1"));
+    assert.ok(log, "記録が送られている");
+    assert.ok(log.hard.split(";").includes("W:" + wrongId), "間違えた問題が W: で入る");
+    const f = JSON.parse(log.fields);
+    assert.equal(f._sure, log.correct - 1, "自信を持って正解した数＝正解数−むずかしかった");
+
+    await page.evaluate(() => window.Finance.renderTrack());
+    await page.click("#mp-weak");
+    await page.waitForSelector("#hard.active");
+    assert.match(await page.textContent("#hard-box"), /苦手克服/);
+    assert.ok(await page.locator(`#hard-box [data-solve="${wrongId}"]`).count() === 1, "間違えた問題が一覧にある");
+    await page.click("#weak-start");
+    await page.waitForSelector("#stage.active");
+    assert.equal(await page.evaluate(() => window.KichoDojo.current.kind), "review");
+    assert.ok(await page.evaluate(() => window.KichoDojo.current.qs.length) <= 5);
+  });
+  assert.deepEqual(errs, []);
+});

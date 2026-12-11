@@ -511,7 +511,7 @@ body{line-height:1.7}
 .scene-part{font-size:13px;color:var(--accent);font-weight:700}
 .scene-title{font-size:19px;font-weight:800}
 .scene-skip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;min-height:44px}
-.pic.scene-pic{width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0 2px}
+.pic.scene-pic{width:100%;height:auto;aspect-ratio:3/2;max-height:42vh;object-fit:contain;background:var(--card);border-radius:12px;margin:10px 0 2px} /* 絵は切らずに全部見せる（人物の顔が切れないように） */
 .scene-lines{min-height:120px}
 .scene-next{min-height:56px;font-size:17px;margin-top:8px;position:sticky;bottom:0}
 .story-card .sc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -533,3 +533,13 @@ body{line-height:1.7}
 .cs-part{font-size:12px;font-weight:700;color:#fff;background:var(--accent);border-radius:999px;padding:2px 10px}
 .cs-out summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:44px;display:flex;align-items:center}
 @media (max-width:480px){ .stage .pic.thumb{display:none} .scene-title{font-size:18px} }
+
+/* 苦手克服 */
+.weak-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}
+.weak-sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.weak-sum b{display:block;font-size:22px;font-weight:900}
+.weak-sum span{font-size:12px;color:var(--muted)}
+.weak-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-right:6px;background:#fdecea;color:#a3321c}
+.weak-tag.hard{background:#fff4dc;color:#8a5a00}
+.hard-item details > summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
+.hard-item .row{gap:8px;flex-wrap:wrap;margin-top:6px}

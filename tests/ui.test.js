@@ -98,6 +98,7 @@ test("どの画面幅でも崩れない", { timeout: 600000 }, async t => {
       }
       await page.evaluate(() => { const c = window.KichoDojo.current; c.i = c.qs.length - 1; c.answered = true; document.querySelector("#q-next").style.display = ""; document.querySelector("#q-next").click(); });
       await page.waitForSelector("#result.active"); await check("結果");
+      await page.evaluate(() => window.KichoDojo.showMarkList()); await page.waitForSelector("#hard.active"); await check("苦手克服");
       await page.evaluate(() => window.Finance.renderTrack()); await page.click("#go-zaimu"); await check("財務の部屋");
       const lens = await page.$("#finance-box [data-lens]"); if (lens) { await lens.click(); await check("財務の視点（ダイアログ）"); await page.keyboard.press("Escape"); }
 

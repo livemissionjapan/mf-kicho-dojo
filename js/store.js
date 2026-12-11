@@ -10,8 +10,10 @@ window.Store = (function () {
     deviceId: "",
     stages: {},     // stageId -> {best, attempts, cleared, last, weak[]}
     diag: null,     // {fields:{f1:{c,t},…}, correct, total, at}
-    hard: [],       // むずかしかった問題の id
-    lucky: [],      // たまたま当たった問題の id（サーバーへは hard 欄に "L:" を付けて送る）
+    hard: [],       // むずかしかった問題の id（たまたま当たった問題もここ。知識は運を実力に数えない）
+    lucky: [],      // 旧：たまたま当たった問題。読み込むときに hard へ移す
+    miss: [],       // 間違えた問題の id（サーバーへは hard 欄に "W:" を付けて送る）
+    streak: {},     // 問題 id → 続けて自信を持って正解した回数（2回で苦手から外す）
     queue: [],      // 未送信の進捗ログ
     createdAt: new Date().toISOString()
   });
@@ -22,8 +24,12 @@ window.Store = (function () {
       const raw = localStorage.getItem(KEY);
       state = raw ? JSON.parse(raw) : empty();
       if (!state || state.version !== 2) state = empty();
-    if (!Array.isArray(state.lucky)) state.lucky = [];
     } catch (e) { state = empty(); }
+    if (!Array.isArray(state.hard)) state.hard = [];
+    if (!Array.isArray(state.miss)) state.miss = [];
+    if (!state.streak || typeof state.streak !== "object") state.streak = {};
+    if (Array.isArray(state.lucky) && state.lucky.length) { state.lucky.forEach(q => { if (!state.hard.includes(q)) state.hard.push(q); }); state.lucky = []; save(); }
+    if (!Array.isArray(state.lucky)) state.lucky = [];
     if (!state.deviceId) { state.deviceId = uuid(); save(); }
     return state;
   }
@@ -43,31 +49,48 @@ window.Store = (function () {
   function recordStage(id, rec) {
     const s = load();
     const prev = s.stages[id] || { best: 0, attempts: 0, cleared: false, weak: [] };
-    s.stages[id] = { best: Math.max(prev.best, rec.rate), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, last: new Date().toISOString(), weak: rec.weak };
+    const sure = rec.sure != null ? rec.sure : rec.rate; // 自信を持って正解した率（「むずかしかった」を付けた正解は数えない）
+    s.stages[id] = { best: Math.max(prev.best, rec.rate), bestSure: Math.max(prev.bestSure != null ? prev.bestSure : 0, sure), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, last: new Date().toISOString(), weak: rec.weak };
     s.queue.push(rec.log); save();
   }
+  function queueLog(log) { const s = load(); s.queue.push(log); save(); }
   function recordDiag(diag, log) { const s = load(); s.diag = diag; s.queue.push(log); save(); }
   /* 記帳・決算以外の道の実力診断（道ごとに持つ） */
   function recordDiagT(track, diag, log) { const s = load(); s.diagT = s.diagT || {}; s.diagT[track] = diag; s.queue.push(log); save(); }
-  function toggleHard(qid, on) { const s = load(); const i = s.hard.indexOf(qid); if (on && i < 0) s.hard.push(qid); if (!on && i >= 0) s.hard.splice(i, 1); save(); }
+  function toggleHard(qid, on) { const s = load(); const i = s.hard.indexOf(qid); if (on && i < 0) s.hard.push(qid); if (!on && i >= 0) s.hard.splice(i, 1); if (on) delete s.streak[qid]; save(); }
   function isHard(qid) { return load().hard.includes(qid); }
-  function toggleLucky(qid, on) { const s = load(); const i = s.lucky.indexOf(qid); if (on && i < 0) s.lucky.push(qid); if (!on && i >= 0) s.lucky.splice(i, 1); save(); }
-  function isLucky(qid) { return load().lucky.includes(qid); }
+  /* 答えた結果で苦手を更新する：間違えたら苦手に入れて数え直し。自信を持って2回続けて正解したら、苦手（間違えた・むずかしかった）から外す */
+  function answered(qid, ok) {
+    const s = load();
+    if (!ok) { if (!s.miss.includes(qid)) s.miss.push(qid); delete s.streak[qid]; save(); return; }
+    if (!s.miss.includes(qid) && !s.hard.includes(qid)) { save(); return; }
+    s.streak[qid] = (s.streak[qid] || 0) + 1;
+    if (s.streak[qid] >= 2) { s.miss = s.miss.filter(x => x !== qid); s.hard = s.hard.filter(x => x !== qid); delete s.streak[qid]; }
+    save();
+  }
+  /* 苦手の一覧（間違えた→むずかしかったの順。why に理由） */
+  function weakList() {
+    const s = load(), m = new Map();
+    s.miss.forEach(id => m.set(id, ["miss"]));
+    s.hard.forEach(id => m.set(id, (m.get(id) || []).concat("hard")));
+    return [...m].map(([id, why]) => ({ id, why, streak: s.streak[id] || 0 }));
+  }
+  function dropWeak(qid) { const s = load(); s.miss = s.miss.filter(x => x !== qid); s.hard = s.hard.filter(x => x !== qid); delete s.streak[qid]; save(); }
   /* サーバーの記録を取り込む（良い方を残す） */
   function merge(remote) {
     const s = load();
     Object.entries(remote.stages || {}).forEach(([id, r]) => {
       const l = s.stages[id] || { best: 0, attempts: 0, cleared: false, weak: [], last: "" };
-      s.stages[id] = { best: Math.max(l.best, r.best || 0), attempts: Math.max(l.attempts, r.attempts || 0), cleared: l.cleared || !!r.cleared, last: (r.last || "") > (l.last || "") ? r.last : l.last, weak: l.weak || [] };
+      s.stages[id] = { best: Math.max(l.best, r.best || 0), attempts: Math.max(l.attempts, r.attempts || 0), cleared: l.cleared || !!r.cleared, last: (r.last || "") > (l.last || "") ? r.last : l.last, weak: l.weak || [], bestSure: l.bestSure };
     });
     if (remote.diag && remote.diag.fields && (!s.diag || (remote.diag.at || "") > (s.diag.at || ""))) s.diag = remote.diag;
     Object.entries(remote.diagT || {}).forEach(([t, d]) => { if (!d || !d.fields) return; s.diagT = s.diagT || {}; const l = s.diagT[t]; if (!l || (d.at || "") > (l.at || "")) s.diagT[t] = d; });
-    (remote.hard || []).forEach(q => { if (q.startsWith("L:")) { q = q.slice(2); if (!s.lucky.includes(q)) s.lucky.push(q); } else if (!s.hard.includes(q)) s.hard.push(q); });
+    (remote.hard || []).forEach(q => { if (q.startsWith("W:")) { q = q.slice(2); if (!s.miss.includes(q)) s.miss.push(q); return; } if (q.startsWith("L:")) q = q.slice(2); if (!s.hard.includes(q)) s.hard.push(q); });
     save();
   }
   function logout() { const s = load(); s.pin = ""; save(); } // 名前と記録は残す（同じ人が入り直せば続きから）
   function reset() { state = empty(); state.deviceId = uuid(); save(); }
   function takeQueue() { return load().queue.slice(); }
   function dropFromQueue(ids) { const s = load(); s.queue = s.queue.filter(l => !ids.includes(l.logId)); save(); }
-  return { load, save, setUser, stage, recordStage, recordDiag, recordDiagT, toggleHard, isHard, toggleLucky, isLucky, merge, reset, logout, takeQueue, dropFromQueue, uuid };
+  return { load, save, setUser, stage, recordStage, recordDiag, recordDiagT, toggleHard, isHard, answered, weakList, dropWeak, queueLog, merge, reset, logout, takeQueue, dropFromQueue, uuid };
 })();

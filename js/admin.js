@@ -98,20 +98,35 @@
     if (!j.ok) { if (j.error !== "auth") box().innerHTML = `<div class="card"><p>${esc(err(j))}</p><button class="btn" id="adm-retry" type="button">もう一度</button></div>`; const b = $("#adm-retry"); if (b) b.onclick = load; return; }
     D = build(j); render();
   }
+  /* 記録の印：hard 欄は「むずかしかった」（L: は前の「たまたま当たった」。知識は運を実力に数えないので、むずかしかったにまとめる）と、「W:」＝間違えた問題 */
+  function marksOf(l) {
+    const h = [], w = []; let lucky = 0;
+    String(l.hard || "").split(";").filter(Boolean).forEach(x => { if (x.indexOf("W:") === 0) w.push(x.slice(2)); else if (x.indexOf("L:") === 0) { h.push(x.slice(2)); lucky++; } else h.push(x); });
+    return { hard: h, wrong: w, lucky };
+  }
+  /* 自信を持って正解した率：新しい記録は fields._sure（むずかしかったを付けた正解を除いた数）、前の記録は「たまたま当たった」の数を引く */
+  function sureOf(l) {
+    const t = Number(l.total) || 0; if (!t) return Number(l.rate) || 0;
+    let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { }
+    if (f && f._sure != null) return Math.max(0, Math.min(1, f._sure / t));
+    return Math.max(0, (Number(l.rate) || 0) - marksOf(l).lucky / t);
+  }
+  const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
   function build(j) {
     const logs = j.logs.map(r => ({ at: r[0], name: r[1], chapter: r[2], chapterName: r[3], stage: r[4], stageName: r[5], correct: r[6], total: r[7], rate: r[8], cleared: r[9], seconds: r[10], weak: r[11], hard: r[12], fields: r[13], app: r[14] }));
     const people = {};
-    const ensure = n => people[n] = people[n] || { name: n, user: null, logs: [], stages: {}, diag: null, diagT: {}, exam: null, seconds: 0, first: "", last: "", hard: new Set() };
+    const ensure = n => people[n] = people[n] || { name: n, user: null, logs: [], stages: {}, diag: null, diagT: {}, exam: null, seconds: 0, first: "", last: "", hard: new Map(), wrong: new Map() };
     j.users.forEach(u => { ensure(u.name).user = u; });
     logs.forEach(l => {
       const p = ensure(l.name); p.logs.push(l); p.seconds += l.seconds;
       if (!p.first || l.at < p.first) p.first = l.at; if (!p.last || l.at > p.last) p.last = l.at;
-      l.hard.split(";").filter(Boolean).forEach(x => p.hard.add(x));
+      const mk = marksOf(l); mk.hard.forEach(x => bump(p.hard, x)); mk.wrong.forEach(x => bump(p.wrong, x));
+      if (l.stage === "review") return; // 苦手克服の解き直し：印と間違いだけ数え、ステージの記録にはしない
       if (l.stage === "diag") { if (!p.diag || l.at > p.diag.at) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } p.diag = { at: l.at, rate: l.rate, correct: l.correct, total: l.total, fields: f }; } return; }
       if (l.stage.indexOf("diag-") === 0) { const tr = l.stage.slice(5), cur = p.diagT[tr]; if (!cur || l.at > cur.at) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } p.diagT[tr] = { at: l.at, rate: l.rate, correct: l.correct, total: l.total, fields: f }; } return; }
       if (l.stage === "exam") { const e = p.exam || { best: 0, cleared: false, attempts: 0, last: "" }; e.best = Math.max(e.best, l.rate); e.cleared = e.cleared || l.cleared; e.attempts++; if (l.at > e.last) e.last = l.at; p.exam = e; return; }
-      const s = p.stages[l.stage] || { best: 0, cleared: false, attempts: 0, last: "", seconds: 0 };
-      s.best = Math.max(s.best, l.rate); s.cleared = s.cleared || l.cleared; s.attempts++; s.seconds += l.seconds; if (l.at > s.last) s.last = l.at;
+      const s = p.stages[l.stage] || { best: 0, bestSure: 0, cleared: false, attempts: 0, last: "", seconds: 0 };
+      s.best = Math.max(s.best, l.rate); s.bestSure = Math.max(s.bestSure, sureOf(l)); s.cleared = s.cleared || l.cleared; s.attempts++; s.seconds += l.seconds; if (l.at > s.last) s.last = l.at;
       p.stages[l.stage] = s;
     });
     Object.values(people).forEach(p => {
@@ -134,6 +149,28 @@
   const qById = () => { const m = {}; QALL().forEach(q => m[q.id] = q); return m; };
   const fieldName = id => { const f = C.fields.find(x => x.id === id) || [I, window.SHIKIN, window.ZAIMU].filter(Boolean).flatMap(x => x.fields || []).find(x => x.id === id); return f ? f.short || f.name : id; };
 
+  /* 問題の一覧（回数つき・分野つき） */
+  function markList(m, qm) {
+    const rows = [...m].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    return rows.length ? rows.map(([id, n]) => { const q = qm[id]; return `<div class="adm-q"><b>${n}回</b><span>${esc(q ? q.stem : id)}${q && q.field ? `<small class="muted">（${esc(fieldName(q.field))}）</small>` : ""}</span></div>`; }).join("") + (m.size > 10 ? `<p class="muted">ほか ${m.size - 10}問</p>` : "") : '<p class="muted">なし</p>';
+  }
+  /* 会社全体の苦手の印：どの問題に多いか・どの分野に多いか・誰がどの問題で付けたか */
+  function teamMarks() {
+    const qm = qById(), byQ = new Map(), byF = {}, who = [];
+    D.people.forEach(p => p.hard.forEach((n, id) => {
+      bump(byQ, id); const q = qm[id], f = q && q.field ? q.field : "";
+      const x = byF[f] = byF[f] || { n: 0, people: new Set() }; x.n += n; x.people.add(p.label);
+      who.push({ p, id, q, n, wrong: p.wrong.get(id) || 0 });
+    }));
+    const fRows = Object.entries(byF).filter(([f]) => f).sort((a, b) => b[1].n - a[1].n);
+    const maxF = Math.max(1, ...fRows.map(([, x]) => x.n));
+    who.sort((a, b) => b.n - a.n || (a.p.label || "").localeCompare(b.p.label || ""));
+    return `<div class="adm-grid2">
+        <div class="card"><h2>苦手の印が多い問題<small class="muted">（むずかしかった・たまたま当たった）</small></h2>${byQ.size ? [...byQ].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => `<div class="adm-q"><b>${n}人</b><span>${esc(qm[id] ? qm[id].stem : id)}</span></div>`).join("") : '<p class="muted">まだありません</p>'}</div>
+        <div class="card"><h2>苦手の印が多い分野</h2>${fRows.length ? fRows.map(([f, x]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(f))}<small>${x.people.size}人</small></div><div class="adm-bar"><i class="warn" style="width:${Math.round(x.n / maxF * 100)}%"></i><span>${x.n}回</span></div></div>`).join("") : '<p class="muted">まだありません</p>'}</div>
+      </div>
+      <div class="card"><h2>誰が・どの問題で印を付けたか</h2><p class="muted" style="margin-top:0">「むずかしかった」「たまたま当たった」の印です。正解していても、本人は分かっていない問題です。点数とレーダーには、この正解を数えていません。</p>${who.length ? `<div class="adm-table"><table><thead><tr><th>名前</th><th>分野</th><th>問題</th><th>印</th><th>間違い</th></tr></thead><tbody>${who.slice(0, 40).map(w => `<tr><td>${esc(w.p.label)}</td><td>${esc(w.q && w.q.field ? fieldName(w.q.field) : "—")}</td><td class="adm-stem">${esc(w.q ? w.q.stem : w.id)}</td><td>${w.n}回</td><td>${w.wrong ? w.wrong + "回" : "—"}</td></tr>`).join("")}</tbody></table></div>${who.length > 40 ? `<p class="muted">ほか ${who.length - 40}件</p>` : ""}` : '<p class="muted">まだありません</p>'}</div>`;
+  }
   function render() {
     if (!D) return load();
     show();
@@ -161,9 +198,7 @@
     const trackAvg = TRACKS.map(t => ({ t, avg: ps.length ? ps.reduce((s, p) => s + p.track[t.id].rate, 0) / ps.length : 0, started: ps.filter(p => p.track[t.id].cleared > 0 || trackStages(t.id).some(id => p.stages[id])).length }));
     // 分野ごとの診断平均
     const fsum = {}; ps.forEach(p => { if (p.diag && p.diag.fields) Object.entries(p.diag.fields).forEach(([k, v]) => { if (!v || !v.t) return; const f = fsum[k] = fsum[k] || { c: 0, t: 0 }; f.c += v.c; f.t += v.t; }); });
-    // むずかしかった問題
-    const hard = {}; D.logs.forEach(l => l.hard.split(";").filter(Boolean).forEach(q => hard[q] = (hard[q] || 0) + 1));
-    const hardTop = Object.entries(hard).sort((a, b) => b[1] - a[1]).slice(0, 8); const qm = qById();
+
     // 難しいステージ
     const st = stageStats().filter(s => s.attempts >= 2).sort((a, b) => a.avg - b.avg).slice(0, 5);
     host.innerHTML = `
@@ -178,10 +213,10 @@
       <div class="card"><h2>直近30日の挑戦回数</h2><div class="adm-spark" role="img" aria-label="直近30日の挑戦回数">${days.map(d => `<i style="height:${Math.round((cnt[d] || 0) / maxC * 100)}%" title="${d}：${cnt[d] || 0}回"></i>`).join("")}</div><div class="row muted" style="font-size:12px"><span>${day(days[0])}</span><span class="sp"></span><span>今日</span></div></div>
       ${stale.length ? `<div class="card adm-alert"><h2>⚠ 2週間以上止まっている人（${stale.length}人）</h2><div class="adm-chips">${stale.map(p => `<button type="button" class="chip" data-person="${esc(p.name)}">${esc(p.label)}<small>${ago(p.last)}</small></button>`).join("")}</div></div>` : ""}
       <div class="card"><h2>チーム全体の得意・苦手（実力診断の平均）</h2>${Object.keys(fsum).length ? C.fields.map(f => fsum[f.id] ? `<div class="adm-line"><div class="adm-lbl">${esc(f.name)}</div>${bar(fsum[f.id].c / fsum[f.id].t)}</div>` : "").join("") : '<p class="muted">まだ診断を受けた人がいません</p>'}</div>
-      <div class="adm-grid2">
+      <div>
         <div class="card"><h2>つまずきやすいステージ</h2>${st.length ? st.map(s => `<div class="adm-line"><div class="adm-lbl">${esc(s.label)}<small>${s.attempts}回・${s.people}人</small></div>${bar(s.avg)}</div>`).join("") : '<p class="muted">データが少ないため、まだ出せません</p>'}</div>
-        <div class="card"><h2>「むずかしかった」が多い問題</h2>${hardTop.length ? hardTop.map(([id, n]) => `<div class="adm-q"><b>${n}回</b><span>${esc(qm[id] ? qm[id].stem : id)}</span></div>`).join("") : '<p class="muted">まだありません</p>'}</div>
       </div>
+      ${teamMarks()}
       <div class="card"><h2>独り立ち（卒業試験 合格）</h2>${grads.length ? grads.map(p => `<span class="badge gold">${esc(p.label)} ${pct(p.exam.best)}</span>`).join(" ") : '<p class="muted">まだいません</p>'}</div>`;
     host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => { tab = "people"; person = b.dataset.person; render(); });
   }
@@ -190,7 +225,7 @@
   const tFields = tid => tid === "keiri" ? C.fields : (([I, window.SHIKIN, window.ZAIMU].filter(Boolean).find(x => (x.track || "inshoku") === tid) || {}).fields || []);
   function pScore(p, fid) {
     const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].chapter.field === fid && p.stages[id]);
-    if (ids.length) return ids.reduce((a, id) => a + (p.stages[id].best || 0), 0) / ids.length;
+    if (ids.length) return ids.reduce((a, id) => a + (p.stages[id].bestSure != null ? p.stages[id].bestSure : p.stages[id].best || 0), 0) / ids.length;
     const d = [p.diag].concat(Object.values(p.diagT || {})).find(x => x && x.fields && x.fields[fid] && x.fields[fid].t);
     return d ? d.fields[fid].c / d.fields[fid].t : null;
   }
@@ -202,7 +237,7 @@
       const rows = D.people.map(p => { const sc = fs.map(f => pScore(p, f.id)); return { p, sc, total: avg(sc) }; }).filter(r => r.total != null).sort((a, b) => b.total - a.total);
       if (!rows.length) return "";
       const team = fs.map((_, i) => avg(rows.map(r => r.sc[i])));
-      return `<div class="card"><h2>${esc(t.name)}：分野ごとの点数（100点満点）</h2><p class="muted" style="margin-top:0">点数は、その分野で挑戦したステージの最高正答率の平均です（まだ無ければ実力診断の正答率）。総合の高い順に並べています。</p>
+      return `<div class="card"><h2>${esc(t.name)}：分野ごとの点数（100点満点）</h2><p class="muted" style="margin-top:0">点数は、その分野で挑戦したステージの最高正答率の平均です。「むずかしかった」を付けた正解（たまたま当たった分）は数えません（まだ無ければ実力診断の正答率）。総合の高い順に並べています。</p>
         <div class="adm-table"><table><thead><tr><th>名前</th><th>総合</th>${fs.map(f => `<th title="${esc(f.name)}">${esc(f.short || f.name)}</th>`).join("")}</tr></thead><tbody>
         ${rows.map(r => `<tr><td>${esc(r.p.label)}</td>${cell(r.total)}${r.sc.map(cell).join("")}</tr>`).join("")}
         <tr><td><b>チーム平均</b></td>${cell(avg(rows.map(r => r.total)))}${team.map(cell).join("")}</tr>
@@ -240,7 +275,8 @@
       <div class="card"><h2>実力診断</h2>${p.diag && p.diag.fields ? `<p class="muted">${day(p.diag.at)}・${p.diag.correct}/${p.diag.total}問</p>` + Object.entries(p.diag.fields).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("") : '<p class="muted">まだ受けていません</p>'}${Object.entries(p.diagT).map(([tr, d]) => `<h3 style="margin-top:12px">${esc((TRACKS.find(t => t.id === tr) || {}).name || tr)}</h3><p class="muted">${day(d.at)}・${d.correct}/${d.total}問</p>` + Object.entries(d.fields || {}).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("")).join("")}</div>
       <div class="adm-grid2">
         <div class="card"><h2>間違えが多い分野</h2>${weakTop.length ? weakTop.map(([w, n]) => `<div class="adm-q"><b>${n}回</b><span>${esc(w)}</span></div>`).join("") : '<p class="muted">なし</p>'}</div>
-        <div class="card"><h2>「むずかしかった」の印（${p.hard.size}問）</h2>${[...p.hard].slice(0, 10).map(id => `<div class="adm-q"><span>${esc(qm[id] ? qm[id].stem : id)}</span></div>`).join("") || '<p class="muted">なし</p>'}</div>
+        <div class="card"><h2>苦手の印：むずかしかった・たまたま当たった（${p.hard.size}問）</h2>${markList(p.hard, qm)}</div>
+        <div class="card"><h2>間違えた問題（${p.wrong.size}問）</h2>${markList(p.wrong, qm)}</div>
       </div>
       <div class="card"><h2>最近の挑戦</h2><div class="adm-table"><table><thead><tr><th>日時</th><th>ステージ</th><th>結果</th><th>時間</th></tr></thead><tbody>
         ${p.logs.slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(l => `<tr><td>${esc(l.at.slice(0, 16).replace("T", " "))}</td><td>${esc(l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName))}</td><td><span class="badge ${l.cleared ? "ok" : tone(l.rate)}">${l.correct}/${l.total}${l.cleared ? " クリア" : ""}</span></td><td>${mins(l.seconds)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">まだありません</td></tr>'}
@@ -324,7 +360,7 @@
 
   /* ---------- 入口 ---------- */
   function open() { if (location.hash !== "#admin") history.replaceState(null, "", "#admin"); token ? (D ? render() : load()) : renderLogin(); }
-  window.Admin = { open };
+  window.Admin = { open, _logic: { build, marksOf, sureOf } };
   const fb = $("#admin-open"); if (fb) fb.addEventListener("click", open);
   window.addEventListener("hashchange", () => { if (location.hash === "#admin") open(); });
   if (location.hash === "#admin") setTimeout(open, 0);

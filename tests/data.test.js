@@ -2,8 +2,8 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./support/load");
 const D = load();
-const { Q, stages, fields } = D;
-const stageIds = new Set(stages.map(s => s.id).concat(["diag", "exam"]));
+const { Q, stages, checks, fields } = D;
+const stageIds = new Set(stages.map(s => s.id).concat(["diag", "exam"], checks.map(c => c.id)));
 const fieldIds = new Set(fields.map(f => f.id));
 const bad = (list, msg) => assert.equal(list.length, 0, `${msg}\n  ${list.slice(0, 40).join("\n  ")}${list.length > 40 ? `\n  …ほか${list.length - 40}件` : ""}`);
 const norm = s => String(s).replace(/\s+/g, "").replace(/[（）()]/g, "");
@@ -22,6 +22,26 @@ test("どの問題もステージと分野につながっている", () => {
 test("どのステージも3〜5問（1回5問まで）", () => {
   const n = {}; Q.forEach(q => n[q.stage] = (n[q.stage] || 0) + 1);
   bad(stages.filter(s => (n[s.id] || 0) < 3 || (n[s.id] || 0) > 5).map(s => `${s.id} ${s.name}: ${n[s.id] || 0}問`), "3〜5問でないステージ");
+});
+
+test("章末の理解度チェック：8〜12問、どの問題も ref でその章のステージを指す", () => {
+  const out = [];
+  for (const c of checks) {
+    const qs = Q.filter(q => q.stage === c.id);
+    if (qs.length < 8 || qs.length > 12) out.push(`${c.id}: ${qs.length}問`);
+    const ids = new Set(c.chapter.stages.map(s => s.id));
+    qs.filter(q => !ids.has(q.ref)).forEach(q => out.push(`${q.id} ref=${q.ref}`));
+  }
+  bad(out, "理解度チェックの不備");
+});
+
+test("レベル：レベルのある道は、どの章にも正しい level がある", () => {
+  const out = [];
+  for (const T of [D.INS].filter(t => t && t.levels)) {
+    const ids = new Set(T.levels.map(l => l.id));
+    T.chapters.filter(ch => !ids.has(ch.level)).forEach(ch => out.push(`${ch.id} level=${ch.level}`));
+  }
+  bad(out, "レベルの不備");
 });
 
 test("問題文・解説・場面がそろっている", () => {

@@ -468,3 +468,20 @@ header.top .who button{white-space:nowrap;flex:none}
 .mp-score b{text-align:right}
 .mp-score small{text-align:right;font-size:11px}
 .mp-score-note{font-size:11px;margin:2px 0 8px}
+/* レベル（はじめて編・店長編・経営者編）の見出しと、実力チェックの「いまのレベル」 */
+.lv-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:18px 2px 2px;padding-top:12px;border-top:2px solid var(--line)}
+.lv-head:first-child{margin-top:0;padding-top:0;border-top:0}
+.lv-name{font-weight:900;font-size:19px}
+.lv-sub{font-size:13px;color:var(--muted)}
+.lv-prog{margin-left:auto;font-size:13px;font-weight:700;color:var(--accent)}
+.lv-goal{flex-basis:100%;margin:0;font-size:13px;color:var(--muted)}
+.lv-result{display:grid;gap:8px;padding:14px;margin-bottom:14px;border-radius:var(--radius);background:var(--accent-soft)}
+.lv-now{display:grid;gap:2px}
+.lv-now small{font-size:12px;font-weight:700;color:var(--accent)}
+.lv-now b{font-size:24px;font-weight:900}
+.lv-bar{display:grid;grid-template-columns:6.5em 1fr 3.2em;gap:8px;align-items:center;font-size:14px}
+.lv-bar b{text-align:right}
+.lv-result .btn{justify-self:start}
+.stage.check{border-style:dashed;border-width:2px}
+.stage.check .st{background:var(--warn-soft);color:var(--warn)}
+.stage.check.done .st{background:var(--ok);color:#fff}

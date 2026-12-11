@@ -15,6 +15,7 @@
   if (I && I.chapters) TRACKS.push({ id: "inshoku", name: I.name || "キリモリ", chapters: I.chapters });
   [window.SHIKIN, window.ZAIMU].forEach(x => { if (x && x.chapters && x.chapters.length) TRACKS.push({ id: x.track, name: x.name, chapters: x.chapters }); });
   const stageInfo = {};
+  TRACKS.forEach(t => t.chapters.forEach(ch => { if (ch.check) stageInfo[ch.check.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no} ${ch.check.name}`, check: true }; }));
   TRACKS.forEach(t => t.chapters.forEach(ch => ch.stages.forEach((st, i) => { stageInfo[st.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no}-${i + 1} ${st.name}` }; })));
   const trackStages = tid => TRACKS.find(t => t.id === tid).chapters.flatMap(ch => ch.stages.map(s => s.id));
 
@@ -188,7 +189,7 @@
   /* 分野ごとの点数（100点満点）：その分野で挑戦したステージの最高正答率の平均。まだ無ければ実力診断の正答率 */
   const tFields = tid => tid === "keiri" ? C.fields : (([I, window.SHIKIN, window.ZAIMU].filter(Boolean).find(x => (x.track || "inshoku") === tid) || {}).fields || []);
   function pScore(p, fid) {
-    const ids = Object.keys(stageInfo).filter(id => stageInfo[id].chapter.field === fid && p.stages[id]);
+    const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].chapter.field === fid && p.stages[id]);
     if (ids.length) return ids.reduce((a, id) => a + (p.stages[id].best || 0), 0) / ids.length;
     const d = [p.diag].concat(Object.values(p.diagT || {})).find(x => x && x.fields && x.fields[fid] && x.fields[fid].t);
     return d ? d.fields[fid].c / d.fields[fid].t : null;

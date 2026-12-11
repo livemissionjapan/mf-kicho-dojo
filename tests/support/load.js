@@ -13,6 +13,7 @@ function load() {
   const chapters = C.chapters.concat(INS.chapters, ...XT.map(x => x.chapters));
   const stages = chapters.flatMap(ch => ch.stages.map(st => Object.assign({ chapter: ch }, st)));
   const fields = C.fields.concat(INS.fields, ...XT.map(x => x.fields));
-  return { W, Q, C, INS, F: W.FINANCE, chapters, stages, fields, srcs, ROOT };
+  const checks = chapters.filter(ch => ch.check).map(ch => Object.assign({ chapter: ch }, ch.check)); // 章末の理解度チェック
+  return { W, Q, C, INS, F: W.FINANCE, chapters, stages, checks, fields, srcs, ROOT };
 }
 module.exports = { load, ROOT };

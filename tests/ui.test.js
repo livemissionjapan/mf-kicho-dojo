@@ -128,3 +128,66 @@ test("ログアウトすると、次に開いたときログイン画面に戻�
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.querySelector("#name").classList.contains("active")), true);
 });
+
+/* ブラウザ・スマホの「戻る」：1つ前に見ていた画面に戻る（ページの外へは出ない）。
+ * マイページ → 道のマップ → 章 → ステージ（解答中）→ 戻るで1つずつさかのぼる。場面（物語）が出ているときは場面だけ閉じる */
+test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講者）", { timeout: 120000 }, async t => {
+  const s = await start(); s.props.SELF_REGISTER = "1";
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  t.after(async () => { await browser.close(); await s.close(); });
+  const page = await browser.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
+  const view = () => page.evaluate(() => (document.querySelector(".view.active") || {}).id);
+  const back = async () => { await page.goBack(); await page.waitForTimeout(250); };
+  const fwd = async () => { await page.goForward(); await page.waitForTimeout(250); };
+  const answer = () => page.evaluate(() => {
+    const b = document.querySelector("#q-body .choice:not([disabled])"); if (b) { b.click(); return; }
+    const tr = document.querySelector("#q-body tbody tr"); if (tr) tr.click();
+    document.querySelectorAll("#q-body .chip").forEach(c => c.click());
+    const go = [...document.querySelectorAll("#q-body .btn")].find(x => !x.disabled); if (go) go.click();
+  });
+
+  await page.goto(s.url + "?s=TEST");
+  await page.fill("#name-input", "jiro@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go");
+  await page.waitForSelector("#track.active");
+  await page.click("#go-keiri"); await page.waitForSelector("#home.active");
+  await page.click("#map .world"); await page.waitForSelector("#chapter.active");
+  await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
+  await answer(); await page.click("#q-next");
+  assert.equal(await page.evaluate(() => window.KichoDojo.current.i), 1, "2問目に進んでいる");
+
+  // 解答中に戻る → 章（ステージの一覧）へ。進むで、解きかけの2問目に戻る（解答は壊れない）
+  await back(); assert.equal(await view(), "chapter");
+  await fwd(); assert.equal(await view(), "stage");
+  assert.equal(await page.evaluate(() => window.KichoDojo.current.i), 1, "解きかけの続きから");
+  await back(); assert.equal(await view(), "chapter");
+  await back(); assert.equal(await view(), "home");
+  await back(); assert.equal(await view(), "track", "マイページまで戻る");
+  assert.equal(new URL(page.url()).search, "?s=TEST", "クエリはそのまま");
+  assert.ok(!page.url().includes("#admin"));
+  await fwd(); assert.equal(await view(), "home");
+  await fwd(); assert.equal(await view(), "chapter");
+
+  // 画面の「← 戻る」のあとの戻るも、1つ前の画面（同じ画面が2重に積まれない）
+  await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
+  await page.click("#st-back"); await page.waitForSelector("#chapter.active"); await page.waitForTimeout(250);
+  await back(); assert.equal(await view(), "home");
+  // パンくずの「マイページ」も履歴に乗る
+  await page.click("#map .world"); await page.waitForSelector("#chapter.active");
+  await page.click("#crumb .crumb-link"); await page.waitForSelector("#track.active");
+  await back(); assert.equal(await view(), "chapter");
+
+  // 結果のあとの戻るは、章へ（終わった問題には戻らない）
+  await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
+  await page.evaluate(() => { const c = window.KichoDojo.current; c.i = c.qs.length - 1; c.answered = true; document.querySelector("#q-next").style.display = ""; document.querySelector("#q-next").click(); });
+  await page.waitForSelector("#result.active");
+  await back(); assert.equal(await view(), "chapter");
+
+  // 物語の場面が出ているときの戻るは、場面だけ閉じる
+  await page.click("#crumb .crumb-link"); await page.waitForSelector("#track.active");
+  await page.click("#go-inshoku"); await page.waitForSelector("#home.active");
+  await page.waitForSelector("#scene-ov");
+  await back();
+  assert.equal(await page.$("#scene-ov"), null, "場面が閉じる"); assert.equal(await view(), "home");
+  await back(); assert.equal(await view(), "track");
+  assert.deepEqual(errs, []);
+});

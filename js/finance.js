@@ -8,7 +8,7 @@
   const sessionById = Object.fromEntries(F.sessions.map(s => [s.id, s]));
   const sLabel = id => { const s = sessionById[id]; return s ? `${s.label}（${s.when}）` : ""; };
 
-  function show(id) { document.querySelectorAll(".view").forEach(v => v.classList.remove("active")); $("#" + id).classList.add("active"); window.scrollTo({ top: 0 }); if (window.KichoDojo && window.KichoDojo.setCrumb) window.KichoDojo.setCrumb(id); }
+  function show(id) { const ov = document.getElementById("scene-ov"); if (ov) ov.remove(); document.querySelectorAll(".view").forEach(v => v.classList.remove("active")); $("#" + id).classList.add("active"); window.scrollTo({ top: 0 }); if (window.KichoDojo && window.KichoDojo.setCrumb) window.KichoDojo.setCrumb(id); }
 
   /* ---------- 入口 ---------- */
   function renderTrack() {

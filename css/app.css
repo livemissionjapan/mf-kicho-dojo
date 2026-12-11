@@ -485,3 +485,51 @@ header.top .who button{white-space:nowrap;flex:none}
 .stage.check{border-style:dashed;border-width:2px}
 .stage.check .st{background:var(--warn-soft);color:var(--warn)}
 .stage.check.done .st{background:var(--ok);color:#fff}
+
+/* ---------- 物語（キリモリ＝マル食堂）：会話の吹き出し・場面・店舗数 ---------- */
+/* 根拠：inshoku-academy/docs/UIUXリサーチ.md（本文16px以上・行間1.7・押せる所は44〜56px・吹き出し40字以内・飛ばせる・動きを減らす設定に従う） */
+body{line-height:1.7}
+.choice{min-height:56px;align-items:center;font-size:16px}
+.choices{gap:10px}
+.talk{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.tk{display:flex;gap:10px;align-items:flex-start}
+.tk-face{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);background:#fbeedd}
+.tk-body{position:relative;background:var(--card);border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:8px 12px;max-width:34em}
+.tk-name{font-size:13px;font-weight:700;color:var(--muted);line-height:1.3}
+.tk-line{font-size:16px;line-height:1.65}
+.tk-narr{font-size:15px;color:var(--muted);padding:2px 4px;line-height:1.7}
+.fb .talk{margin-top:12px}
+.tk.voice .tk-body{background:var(--card);border-color:var(--accent);border-left-width:4px}
+.tk[data-who=maruyama] .tk-face{box-shadow:0 0 0 2px #2b3f73}
+.tk.pop{animation:pop .22s ease both}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){ .tk.pop,.view.active{animation:none} }
+.scene-ov{position:fixed;inset:0;z-index:50;background:rgba(20,24,33,.55);display:flex;align-items:flex-end;justify-content:center}
+.scene-box{background:var(--bg);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.2)}
+@media (min-width:761px){ .scene-ov{align-items:center} .scene-box{border-radius:18px} }
+.scene-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.scene-part{font-size:13px;color:var(--accent);font-weight:700}
+.scene-title{font-size:19px;font-weight:800}
+.scene-skip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;min-height:44px}
+.pic.scene-pic{width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0 2px}
+.scene-lines{min-height:120px}
+.scene-next{min-height:56px;font-size:17px;margin-top:8px;position:sticky;bottom:0}
+.story-card .sc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sc-co{font-size:13px;color:var(--muted);font-weight:700}
+.sc-n{font-size:16px}
+.sc-n b{font-size:30px;color:var(--accent);margin:0 2px;font-variant-numeric:tabular-nums}
+.sc-n .muted{margin-left:8px;font-size:14px}
+.shops{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:0;margin:12px 0 4px}
+.shops li{border:1px dashed var(--line);border-radius:10px;padding:8px 4px;text-align:center;font-size:12px;color:var(--muted);line-height:1.3}
+.shops li.open{border-style:solid;border-color:var(--accent);background:var(--accent-soft);color:var(--ink);font-weight:700}
+.shop-ic{display:block;font-size:18px;margin-bottom:2px}
+.sc-cast summary{cursor:pointer;font-weight:700;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.sc-cast ul{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:10px}
+.sc-cast li{display:flex;gap:10px;align-items:flex-start}
+.sc-cast li div{display:flex;flex-direction:column;line-height:1.5}
+.sc-cast li .muted{font-size:13px}
+.sc-cast li small{font-size:13px}
+.ch-story .cs-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.cs-part{font-size:12px;font-weight:700;color:#fff;background:var(--accent);border-radius:999px;padding:2px 10px}
+.cs-out summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:44px;display:flex;align-items:center}
+@media (max-width:480px){ .stage .pic.thumb{display:none} .scene-title{font-size:18px} }

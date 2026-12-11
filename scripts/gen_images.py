@@ -135,8 +135,8 @@ def codex_env() -> dict:
     return env
 
 
-def run_codex(item_id: str, prompt: str, model: str, timeout: int, attempt: int) -> tuple[bool, str, str]:
-    """1件を codex exec で生成。戻り (ok, model_seen, error)。"""
+def run_codex(item_id: str, prompt: str, model: str, timeout: int, attempt: int, refs: list | None = None) -> tuple[bool, str, str]:
+    """1件を codex exec で生成。戻り (ok, model_seen, error)。refs は参考画像（人物の設定シートなど）。プロンプトに添付する"""
     work = STOCK_DIR / item_id
     work.mkdir(parents=True, exist_ok=True)
     prompt_file = work / "prompt.txt"
@@ -153,6 +153,7 @@ def run_codex(item_id: str, prompt: str, model: str, timeout: int, attempt: int)
         "--add-dir", str(GEN_DIR),
         "--add-dir", str(RAW_DIR),
         "-o", str(last_file),
+    ] + [f"--image={x}" for x in (refs or []) if Path(x).exists()] + [
         "-",
     ]
     try:
@@ -208,7 +209,7 @@ def process(idx: int, total: int, item: dict, style: str, args) -> dict:
     attempts = 0
     for attempt in (1, 2):
         attempts = attempt
-        ok, model_seen, err = run_codex(item_id, prompt, args.model, args.timeout, attempt)
+        ok, model_seen, err = run_codex(item_id, prompt, args.model, args.timeout, attempt, item.get("refs"))
         if ok:
             break
         say(f"{idx}/{total} {item_id} retry ({err})")

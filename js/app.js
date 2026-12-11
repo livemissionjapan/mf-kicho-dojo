@@ -1,7 +1,7 @@
 /* 記帳道場 v2 — 画面の進行・出題・採点・診断・進捗 */
 (function () {
   const C = window.CURRICULUM;
-  const Q = [].concat(window.QUESTIONS_A || [], window.QUESTIONS_B || [], window.QUESTIONS_ADD1 || [], window.QUESTIONS_ADD2 || [], window.QUESTIONS_ADD3 || [], window.QUESTIONS_ADD4 || [], window.QUESTIONS_ADD5 || [], window.QUESTIONS_ADD6 || [], window.QUESTIONS_ADD7 || [], window.QUESTIONS_ADD8 || [], window.QUESTIONS_ADD9 || [], window.QUESTIONS_ADD10 || [], window.QUESTIONS_ADD11 || [], window.QUESTIONS_INSHOKU || [], window.QUESTIONS_INSHOKU_BASIC || [], window.QUESTIONS_SHIKIN || [], window.QUESTIONS_ZAIMU || [], window.QUESTIONS || []);
+  const Q = [].concat(window.QUESTIONS_A || [], window.QUESTIONS_B || [], window.QUESTIONS_ADD1 || [], window.QUESTIONS_ADD2 || [], window.QUESTIONS_ADD3 || [], window.QUESTIONS_ADD4 || [], window.QUESTIONS_ADD5 || [], window.QUESTIONS_ADD6 || [], window.QUESTIONS_ADD7 || [], window.QUESTIONS_ADD8 || [], window.QUESTIONS_ADD9 || [], window.QUESTIONS_ADD10 || [], window.QUESTIONS_ADD11 || [], window.QUESTIONS_INSHOKU || [], window.QUESTIONS_INSHOKU_BASIC || [], ...Object.keys(window).filter(k => k.startsWith("QUESTIONS_INSHOKU_NEW_")).map(k => window[k]), window.QUESTIONS_SHIKIN || [], window.QUESTIONS_ZAIMU || [], window.QUESTIONS || []);
   const D = window.DIAGRAMS || {};
   const $ = (s, r) => (r || document).querySelector(s);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -69,12 +69,14 @@
     const st = storyOf(t); if (!st) return 0;
     return chaptersOf(t).filter(chapterDone).reduce((m, ch) => Math.max(m, ((st.chapters || {})[ch.id] || {}).stores || 0), st.stores.start);
   }
+  function playEpilogue(st) { markSeen("epilogue"); playScene({ story: st, lines: st.epilogue, part: "エピローグ", title: "店の切り盛りを、あなたに", img: "epilogue", endLabel: "閉じる" }); }
   function storyCard(t) {
     const st = storyOf(t); if (!st) return "";
     const n = storesNow(t), names = st.stores.names || [];
+    const allDone = !!(st.epilogue && chaptersOf(t).length && chaptersOf(t).every(chapterDone));
     const shops = names.map((nm, i) => `<li class="${i < n ? "open" : ""}"><span class="shop-ic" aria-hidden="true">${i < n ? "🏠" : "＋"}</span><span>${esc(nm)}</span></li>`).join("");
     const cast = Object.entries(st.cast).map(([id, c]) => `<li><img class="tk-face" src="img/face-${esc(id)}.jpg" alt=""><div><b>${esc(c.name)}</b><span class="muted">${esc(c.role)}</span><small>${esc(c.note)}</small></div></li>`).join("");
-    return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div><button class="d-btn" id="sc-prologue" type="button">はじめに（物語）を見る</button></div>
+    return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div><button class="d-btn" id="sc-prologue" type="button">はじめに（物語）を見る</button>${allDone ? '<button class="d-btn" id="sc-epilogue" type="button">エピローグを見る</button>' : ""}</div>
       <ol class="shops">${shops}</ol>
       <details class="sc-cast"><summary>登場人物（${Object.keys(st.cast).length}人）</summary><ul>${cast}</ul></details></div>`;
   }
@@ -288,6 +290,7 @@
     if (hs) {
       const pro = () => { markSeen("prologue"); playScene({ story: hs, lines: hs.prologue, title: "マル食堂へ、ようこそ", img: "cast-all", endLabel: "はじめる" }); };
       $("#sc-prologue").addEventListener("click", pro);
+      const epi = $("#sc-epilogue"); if (epi) epi.addEventListener("click", () => playEpilogue(hs));
       if (!seen("prologue")) setTimeout(() => { if ($("#home").classList.contains("active")) pro(); }, 150);
     }
     const rate = overallRate(homeTrack);
@@ -708,7 +711,10 @@
     if (cleared) confetti();
     if (chBefore && !chWasDone && chapterDone(chBefore)) {
       const fst = storyOf(trackOf(chBefore)), fcs = fst && (fst.chapters || {})[chBefore.id];
-      if (fcs && fcs.outro) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: fst, lines: fcs.outro, part: fcs.part, title: fcs.title + "（結末）", endLabel: "閉じる" }), 900);
+      const tr = trackOf(chBefore), last = fst && fst.epilogue && !seen("epilogue") && chaptersOf(tr).every(chapterDone);
+      const epi = () => last && $("#result").classList.contains("active") && playEpilogue(fst);
+      if (fcs && fcs.outro) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: fst, lines: fcs.outro, part: fcs.part, title: fcs.title + "（結末）", endLabel: last ? "エピローグへ" : "閉じる", done: () => setTimeout(epi, 400) }), 900);
+      else if (last) setTimeout(epi, 900);
     }
     const res = await Sheet.flush();
     $("#r-send").textContent = !Sheet.enabled ? "（記録先の設定なし・この端末にのみ保存）" : res.sent ? `記録しました（${res.sent}件）` : res.pin ? rejectMsg(res.reason) : "記録を送信できませんでした。次回起動時に再送します";

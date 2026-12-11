@@ -106,10 +106,14 @@ test("どの画面幅でも崩れない", { timeout: 600000 }, async t => {
       await page.goto(s.url + "#admin"); await page.waitForSelector("#adm-login"); await check("管理者ログイン");
       await page.fill("#adm-id", "admin"); await page.fill("#adm-pass", "TestAdmin-2026"); await page.click("#adm-login button[type=submit]");
       await page.waitForSelector("[data-tab]");
-      for (const tab of ["overview", "people", "stages", "staff", "settings"]) {
+      for (const tab of ["overview", "people", "stages", "staff", "settings", "kirimori"]) {
         await page.click(`[data-tab=${tab}]`); await check(`管理 ${tab}`);
         if (tab === "people") { await page.click("#adm-body [data-person]"); await check("管理 人の詳細"); }
       }
+      // キリモリ（販売版）の入り口：アカデミーから迷わず入れる
+      const ks = await page.$$eval("#adm-body a[href]", as => as.map(a => a.href));
+      for (const u of ["https://kirimori.livemissionjapan.workers.dev/#admin", "https://kirimori.livemissionjapan.workers.dev/?s=DEMO01#admin", "https://kirimori.livemissionjapan.workers.dev/?s=DEMO01", "https://kirimori.livemissionjapan.workers.dev/", "https://lin.ee/Uj43fEf"])
+        assert.ok(ks.includes(u), "キリモリの入り口に " + u);
       await ctx.close();
       const all = problems.concat(failed.map(f => "[読み込み失敗] " + f));
       assert.equal(all.length, 0, `${vp.name} の問題 ${all.length}件\n  ` + all.slice(0, 60).join("\n  "));

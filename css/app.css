@@ -494,12 +494,16 @@ body{line-height:1.7}
 .talk{display:flex;flex-direction:column;gap:10px;margin:10px 0}
 .tk{display:flex;gap:10px;align-items:flex-start}
 .tk-face{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);background:#fbeedd}
-.tk-body{position:relative;background:var(--card);border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:8px 12px;max-width:34em}
-.tk-name{font-size:13px;font-weight:700;color:var(--muted);line-height:1.3}
+.tk-col{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:34em}
+.tk-body{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+/* 吹き出しのしっぽ：顔の側（左）から出る */
+.tk-body::before{content:"";position:absolute;left:-7px;top:12px;width:12px;height:12px;background:inherit;border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg);border-radius:0 0 0 3px}
+.tk-name{font-size:12px;font-weight:700;color:var(--muted);line-height:1.3;padding-left:6px} /* 名前は吹き出しの外（上） */
 .tk-line{font-size:16px;line-height:1.65}
 .tk-narr{font-size:15px;color:var(--muted);padding:2px 4px;line-height:1.7}
 .fb .talk{margin-top:12px}
 .tk.voice .tk-body{background:var(--card);border-color:var(--accent);border-left-width:4px}
+.tk.voice .tk-body::before{border-color:var(--accent)}
 .tk[data-who=maruyama] .tk-face{box-shadow:0 0 0 2px #2b3f73}
 .tk.pop{animation:pop .22s ease both}
 @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -543,3 +547,13 @@ body{line-height:1.7}
 .weak-tag.hard{background:#fff4dc;color:#8a5a00}
 .hard-item details > summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 .hard-item .row{gap:8px;flex-wrap:wrap;margin-top:6px}
+
+/* 物語の場面：入力中の「…」（メッセンジャーのように動く） */
+.scene-typing{align-self:flex-start;margin-left:58px;display:inline-flex;gap:5px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.scene-typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.35;animation:typing 1.2s infinite ease-in-out}
+.scene-typing i:nth-child(2){animation-delay:.18s}.scene-typing i:nth-child(3){animation-delay:.36s}
+@keyframes typing{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:.9}}
+.scene-next{position:sticky;bottom:0}
+@media (prefers-reduced-motion: reduce){ .scene-typing i{animation:none} }
+.scene-head{position:sticky;top:-16px;z-index:2;background:var(--bg);margin:-16px -16px 0;padding:16px 16px 6px} /* スクロールしても「スキップ」が見える */
+.kiri-link{display:flex;flex-direction:column;gap:4px;margin:8px 0}.kiri-link .btn{justify-content:flex-start;text-align:left;white-space:normal;height:auto}

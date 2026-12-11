@@ -35,10 +35,11 @@
   function bubble(line, st, cls) {
     const c = line.who ? castOf(st, line.who) : null;
     if (!c) return `<div class="tk-narr ${cls || ""}">${esc(line.line)}</div>`;
-    return `<div class="tk ${cls || ""}" data-who="${esc(line.who)}"><img class="tk-face" src="img/face-${esc(line.who)}.jpg" alt="" onerror="this.style.visibility='hidden'"><div class="tk-body"><div class="tk-name">${esc(c.short)}</div><div class="tk-line">${esc(line.line)}</div></div></div>`;
+    return `<div class="tk ${cls || ""}" data-who="${esc(line.who)}"><img class="tk-face" src="img/face-${esc(line.who)}.jpg" alt="" onerror="this.style.visibility='hidden'"><div class="tk-col"><div class="tk-name">${esc(c.short)}</div><div class="tk-body"><div class="tk-line">${esc(line.line)}</div></div></div></div>`; // 名前は吹き出しの外（LINE と同じ）
   }
   const talkHtml = (lines, st, cls) => `<div class="talk">${(lines || []).map(l => bubble(l, st, cls)).join("")}</div>`;
-  /* 物語の場面：2〜3秒ごとに自動で次のせりふが出る（長いせりふほど少し長く待つ）。「つづき」で待たずに次へ。いつでも飛ばせる。動きを減らす設定では一度に全部出す */
+  /* 物語の場面：メッセンジャーのように「…」（入力中）が動き、最初のせりふは約1秒、あとは2〜3秒ごとに自動で出る（長いせりふほど少し長く待つ）。
+   * 出るたびに、いちばん新しいせりふまで自動でスクロール。「つづき」で待たずに次へ。いつでも飛ばせる。動きを減らす設定では一度に全部出す */
   function playScene(o) {
     const st = o.story, lines = o.lines || []; if (!st || !lines.length) { if (o.done) o.done(); return; }
     const old = $("#scene-ov"); if (old) old.remove();
@@ -48,20 +49,26 @@
     const box = $(".scene-lines", ov), nx = $(".scene-next", ov);
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let i = 0, timer = 0;
+    const scroller = $(".scene-box", ov);
+    const typing = el("div", "scene-typing"); typing.setAttribute("aria-hidden", "true"); typing.innerHTML = "<i></i><i></i><i></i>";
     const wait = l => Math.min(3000, 2000 + String((l && l.line) || "").length * 30); // 2〜3秒
+    const toBottom = () => scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduce ? "auto" : "smooth" });
     const close = byPop => { clearTimeout(timer); ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); if (o.done) o.done(); };
+    const later = ms => { timer = setTimeout(() => { if (ov.isConnected) step(); }, ms); };
     const step = () => {
       clearTimeout(timer);
       if (i >= lines.length) return close();
-      box.insertAdjacentHTML("beforeend", bubble(lines[i], st, reduce ? "" : "pop")); i++;
-      box.lastElementChild.scrollIntoView({ block: "nearest" });
+      typing.insertAdjacentHTML("beforebegin", bubble(lines[i], st, reduce ? "" : "pop")); i++;
+      if (i >= lines.length) typing.remove();
       nx.textContent = i >= lines.length ? (o.endLabel || "はじめる") : "つづき ▶";
-      if (i < lines.length && !reduce) timer = setTimeout(() => { if (ov.isConnected) step(); }, wait(lines[i - 1]));
+      toBottom();
+      if (i < lines.length && !reduce) later(wait(lines[i - 1]));
     };
     const onKey = e => { if (e.key === "Escape") close(); };
     nx.addEventListener("click", step); $(".scene-skip", ov).addEventListener("click", () => close()); document.addEventListener("keydown", onKey);
     sceneOpened(close);
-    if (reduce) { while (i < lines.length) step(); } else step();
+    box.appendChild(typing);
+    if (reduce) { while (i < lines.length) step(); } else later(1000); // 最初のせりふは約1秒で（始まったと分かるように）
     nx.focus();
   }
   const seenKey = id => "kirimori_seen_" + id;

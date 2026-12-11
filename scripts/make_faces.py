@@ -9,6 +9,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 IDS = ["maruyama", "sakura", "okawa", "hayase", "koharu", "mina"]
 BOX = {i: (0.06, 0.0, 0.38) for i in IDS}  # 左, 上, 幅（割合）。正方形で切る
+# 顔が小さく見えた人は、頭の高さがアイコンの9割弱になるように寄せる（こはる・ミナと同じ見え方。2026-12-12 石島さんの指摘）
+BOX.update({"maruyama": (0.097, 0.078, 0.278), "sakura": (0.104, 0.045, 0.322), "hayase": (0.067, 0.018, 0.348)})
 
 
 def make(cid, box):

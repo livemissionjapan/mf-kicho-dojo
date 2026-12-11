@@ -174,14 +174,14 @@
   function render() {
     if (!D) return load();
     show();
-    const tabs = [["overview", "全体"], ["people", "人ごと"], ["stages", "ステージ"], ["staff", "スタッフのID・パス"], ["settings", "設定"]];
+    const tabs = [["overview", "全体"], ["people", "人ごと"], ["stages", "ステージ"], ["staff", "スタッフのID・パス"], ["settings", "設定"], ["kirimori", "キリモリ"]];
     box().innerHTML = `<div class="row adm-head"><h1 style="margin:0">🔒 管理者ダッシュボード</h1><span class="sp"></span><span class="muted">${esc(D.me)} でログイン中</span><button class="d-btn" id="adm-reload" type="button">更新</button><button class="d-btn" id="adm-out" type="button">ログアウト</button><button class="d-btn" id="adm-leave" type="button">道場へ戻る</button></div>
       <div class="adm-tabs" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" data-tab="${k}">${v}</button>`).join("")}</div>
       <div id="adm-body"></div>`;
     $("#adm-reload").onclick = load; $("#adm-out").onclick = logout; $("#adm-leave").onclick = leave;
     box().querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; person = null; render(); });
     const body = $("#adm-body");
-    ({ overview: renderOverview, people: renderPeople, stages: renderStages, staff: renderStaff, settings: renderSettings })[tab](body);
+    ({ overview: renderOverview, people: renderPeople, stages: renderStages, staff: renderStaff, settings: renderSettings, kirimori: renderKirimori })[tab](body);
   }
 
   /* 全体 */
@@ -337,6 +337,24 @@
   function genPin() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(a[0] % 90000000 + 10000000); }
 
   /* 設定 */
+  /* キリモリ（飲食店向けの販売版）の入り口。アカデミーからいつも同じ場所で入れるように、URL をここに集める（パスワードは載せない） */
+  const KIRI = "https://kirimori.livemissionjapan.workers.dev/";
+  const KIRI_LINKS = [
+    { h: "販売元ページ", items: [
+      [KIRI + "#admin", "販売元ページ（会社一覧・フォロー・アップセル・席の追加・不具合の報告）", "販売元のIDとパスで入ります"]] },
+    { h: "見本の会社（お客様への説明・動作の確認用）", items: [
+      [KIRI + "?s=DEMO01#admin", "見本の会社の管理者ページ（育成ナビ・人ごと・ステージ）", "会社コード DEMO01。入り方は手元の控え（.見本アカウント.txt）"],
+      [KIRI + "?s=DEMO01", "見本の会社の受講者の画面", "受講者「みほん」で試せます"]] },
+    { h: "お客様に見えるページ", items: [
+      [KIRI, "キリモリのトップ（ログイン・はじめての方へ）", ""],
+      [KIRI + "terms.html", "ご利用について", ""],
+      [KIRI + "tokushoho.html", "特定商取引法に基づく表記", ""],
+      ["https://lin.ee/Uj43fEf", "公式LINE（友だち追加）", ""]] }
+  ];
+  function renderKirimori(host) {
+    host.innerHTML = `<p class="muted">キリモリ（飲食店の店長・管理職向けの販売版）の入り口です。問題と物語の正本は、このアカデミーの「キリモリの道」です。ここで直すと、販売版にも1時間ごとに取り込まれます。</p>` +
+      KIRI_LINKS.map(g => `<div class="card"><h2>${esc(g.h)}</h2>${g.items.map(([u, t, n]) => `<div class="kiri-link"><a class="btn secondary" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>${n ? `<small class="muted">${esc(n)}</small>` : ""}</div>`).join("")}</div>`).join("");
+  }
   function renderSettings(host) {
     host.innerHTML = `<div class="card"><h2>スタッフの登録方法</h2>
         <label class="adm-check"><input type="checkbox" id="st-self" ${D.settings.selfRegister ? "checked" : ""}> 本人が自分でIDとパスを決めて登録できる</label>

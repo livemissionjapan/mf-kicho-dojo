@@ -52,7 +52,7 @@ window.Store = (function () {
     const s = load();
     const prev = s.stages[id] || { best: 0, attempts: 0, cleared: false, weak: [] };
     const sure = rec.sure != null ? rec.sure : rec.rate; // 自信を持って正解した率（「むずかしかった」を付けた正解は数えない）
-    s.stages[id] = { best: Math.max(prev.best, rec.rate), bestSure: Math.max(prev.bestSure != null ? prev.bestSure : 0, sure), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, last: new Date().toISOString(), weak: rec.weak };
+    s.stages[id] = { best: Math.max(prev.best, rec.rate), bestSure: Math.max(prev.bestSure != null ? prev.bestSure : 0, sure), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, last: new Date().toISOString(), lastSure: sure, weak: rec.weak }; // lastSure：直近の回の点（最高点とは別に、忘れかけを見つける）
     s.queue.push(rec.log); save();
   }
   function queueLog(log) { const s = load(); s.queue.push(log); save(); }

@@ -133,6 +133,10 @@
   Q.forEach(q => { (qByStage[q.stage] = qByStage[q.stage] || []).push(q); });
   Object.values(qByStage).forEach(l => l.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)); // 出題は問題IDの順（毎回同じ）
   const qById = {}; Q.forEach(q => qById[q.id] = q);
+  /* 問題の分野は「その章の分野」で数える（2026-12-12）。問題ごとの field と章の field がずれていると、
+   * 実力チェックと章の学習で点の入る分野が変わってしまうため。章の外の問題（実力診断の専用問題など）は問題の field */
+  const chOfStage = {}; ALLCH.forEach(ch => { ch.stages.forEach(st => { chOfStage[st.id] = ch; }); if (ch.check) chOfStage[ch.check.id] = ch; });
+  const qField = q => { const ch = q && chOfStage[q.stage]; return ch && ch.field ? ch.field : q.field; };
 
   /* ---------- 進捗の判定 ---------- */
   const isCleared = id => !!(Store.stage(id) && Store.stage(id).cleared);
@@ -413,7 +417,7 @@
       <p class="muted">間違えた問題と「むずかしかった」の印を付けた問題（たまたま当たった問題も）が集まります。<b>2回続けて自信を持って正解すると、一覧から外れます。</b></p>
       <div class="weak-sum"><div><b>${items.length}</b><span>問</span></div><div><b>${nMiss}</b><span>間違えた</span></div><div><b>${nHard}</b><span>むずかしかった</span></div></div>
       ${items.length ? `<button class="btn block" id="weak-start" type="button">まとめて解き直す（${Math.min(5, items.length)}問）</button>` : '<p class="fb good" style="padding:12px">苦手はありません。この調子です。</p>'}` +
-      items.map(x => { const q = qById[x.id], st = stagesFlat.find(y => y.id === q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : "実力診断")}・${esc(fieldOf(q.field) ? fieldOf(q.field).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
+      items.map(x => { const q = qById[x.id], st = stagesFlat.find(y => y.id === q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : "実力診断")}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
     box.querySelectorAll("[data-go=top]").forEach(b => b.addEventListener("click", () => window.Finance.renderTrack()));
     box.querySelectorAll("[data-unmark]").forEach(b => b.addEventListener("click", () => { Store.dropWeak(b.dataset.unmark); showMarkList(); }));
     box.querySelectorAll("[data-solve]").forEach(b => b.addEventListener("click", () => startReview([b.dataset.solve])));
@@ -526,13 +530,13 @@
       const r = round == null ? diagRound(t) : round, seen = {};
       return LV.flatMap(l => {
         const sts = trackStages(t).filter(st => st.chapter.level === l.id && (!st.base || st.base === st.id) && (qByStage[st.id] || []).length);
-        const groups = {}; sts.forEach(st => { const f = qByStage[st.id][0].field; (groups[f] = groups[f] || []).push(st); });
+        const groups = {}; sts.forEach(st => { const f = st.chapter.field; (groups[f] = groups[f] || []).push(st); });
         Object.values(groups).forEach(g => { const k = r % g.length; g.push(...g.splice(0, k)); }); // 回ごとに、分野の中で選ぶステージをずらす
         const out = [];
         while (out.length < 10) {
           const k = Object.keys(groups).filter(f => groups[f].length).sort((a, b) => (seen[a] || 0) - (seen[b] || 0) || a.localeCompare(b))[0];
           if (!k) break;
-          const st = groups[k].shift(), all = qByStage[st.id], same = all.filter(x => x.field === k), qs = same.length ? same : all, q = qs[r % qs.length]; // 同じ分野の問題から選ぶ
+          const st = groups[k].shift(), qs = qByStage[st.id], q = qs[r % qs.length];
           seen[k] = (seen[k] || 0) + 1; out.push({ st, q });
         }
         return out.sort((a, b) => sts.indexOf(a.st) - sts.indexOf(b.st)).map(x => x.q); // 出す順は、章の順
@@ -574,7 +578,7 @@
   function renderQuestion() {
     const q = current.qs[current.i];
     current.answered = false;
-    const f = fieldOf(q.field);
+    const f = fieldOf(qField(q));
     $("#q-meta").innerHTML = `<span>問 ${current.i + 1} / ${current.qs.length}</span><span>${f ? esc(f.name) + "・" : ""}${esc(C.types[q.type] || q.type)}</span>`;
     $("#q-progress").style.width = (current.i / current.qs.length * 100) + "%";
     const box = $("#q-body"); box.innerHTML = "";
@@ -601,7 +605,7 @@
     if (ok) current.correct++; else current.wrong.push(q);
     const wasHard = Store.isHard(q.id); // 前から付いていた印は、この画面で外しても消さない
     Store.answered(q.id, ok);
-    const fv = current.fields[q.field] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[q.field] = fv;
+    const fk = qField(q), fv = current.fields[fk] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[fk] = fv;
     const fb = $("#q-fb"); fb.className = "fb " + (ok ? "good" : "bad");
     fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${pic("e-" + (q.img || q.id), "explain")}<div class="exp">${expHtml(q.explanation)}</div>${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
       <div class="row" style="margin-top:8px"><span class="src">${esc(q.source || "")}</span></div>
@@ -724,7 +728,7 @@
     const n = current.qs.length, rate = current.correct / n, secs = Math.round((Date.now() - current.started) / 1000);
     const s = Store.load();
     const wrongIds = current.wrong.map(q => q.id), unsure = current.qs.filter(q => current.hard.includes(q.id) && !wrongIds.includes(q.id));
-    unsure.forEach(q => { const fv = current.fields[q.field]; if (fv && fv.c > 0) fv.c--; }); // 自信のない正解は、分野の実力に数えない
+    unsure.forEach(q => { const fv = current.fields[qField(q)]; if (fv && fv.c > 0) fv.c--; }); // 自信のない正解は、分野の実力に数えない
     const sure = current.correct - unsure.length; current.sure = sure;
     const ans = {}; current.qs.forEach(q => { if ((wrongIds.includes(q.id) || current.hard.includes(q.id)) && current.given && current.given[q.id] != null) ans[q.id] = current.given[q.id]; }); // 本人の答え（間違いと印の問題だけ）
     const extra = Object.keys(ans).length ? { _sure: sure, _ans: ans } : { _sure: sure };
@@ -750,7 +754,7 @@
       if (rec) { next = { chapter: rec }; $("#r-next").textContent = `第${rec.no}章 ${rec.name} へ →`; }
       $("#r-retry").style.display = "none";
     } else if (current.kind === "review") {
-      const weak = [...new Set(current.wrong.map(q => (fieldOf(q.field) || {}).name).filter(Boolean))];
+      const weak = [...new Set(current.wrong.map(q => (fieldOf(qField(q)) || {}).name).filter(Boolean))];
       Store.queueLog({ ...base, chapter: "review", chapterName: "苦手克服", stage: "review", stageName: "苦手克服", cleared: true, weak: weak.join(";") });
       const left = weakItems().length;
       r.title.textContent = "苦手克服";
@@ -762,7 +766,7 @@
     } else if (current.kind === "check") {
       const ch = current.chapter, ck = ch.check; cleared = rate >= ck.pass - 1e-9;
       const wasDone = chapterDone(ch);
-      const weak = [...new Set(current.wrong.map(q => (fieldOf(q.field) || {}).name).filter(Boolean))];
+      const weak = [...new Set(current.wrong.map(q => (fieldOf(qField(q)) || {}).name).filter(Boolean))];
       Store.recordStage(ck.id, { rate, sure: sureRate, cleared, weak, log: { ...base, chapter: ch.id, chapterName: ch.name, stage: ck.id, stageName: ck.name, cleared, weak: weak.join(";") } });
       r.title.textContent = cleared ? "章クリア！" : "もう少し";
       r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = cleared ? "var(--ok)" : "var(--ng)";
@@ -780,7 +784,7 @@
     } else if (current.kind === "exam") {
       const pass = C.exam.pass; cleared = rate >= pass - 1e-9;
       const wasDone = isCleared(C.exam.id);
-      const weak = [...new Set(current.wrong.map(q => (fieldOf(q.field) || {}).name).filter(Boolean))];
+      const weak = [...new Set(current.wrong.map(q => (fieldOf(qField(q)) || {}).name).filter(Boolean))];
       Store.recordStage(C.exam.id, { rate, sure: sureRate, cleared, weak, log: { ...base, chapter: "exam", chapterName: "卒業試験", stage: C.exam.id, stageName: C.exam.name, cleared, weak: weak.join(";") } });
       r.title.textContent = cleared ? "合格！" : "あと少し";
       r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = cleared ? "var(--ok)" : "var(--ng)";
@@ -793,7 +797,7 @@
       $("#r-retry").onclick = startExam;
     } else {
       const st = current.stage; const pass = st.pass || C.passRate; cleared = rate >= pass - 1e-9;
-      const weak = [...new Set(current.wrong.map(q => (fieldOf(q.field) || {}).name).filter(Boolean))];
+      const weak = [...new Set(current.wrong.map(q => (fieldOf(qField(q)) || {}).name).filter(Boolean))];
       const wasDone = isCleared(st.id);
       Store.recordStage(st.id, { rate, sure: sureRate, cleared, weak, log: { ...base, chapter: st.chapter.id, chapterName: st.chapter.name, stage: st.id, stageName: st.name, cleared, weak: weak.join(";") } });
       r.title.textContent = cleared ? "ステージクリア！" : "もう一度挑戦";
@@ -883,6 +887,12 @@
     const s0 = Store.load(); const d = [s0.diag].concat(Object.values(s0.diagT || {})).find(x => x && x.fields && x.fields[fid]); const v = d && d.fields[fid];
     return v && v.t ? v.c / v.t : null;
   }
+  /* 直近の点：その分野で挑戦したステージの、いちばん最近の回の点の平均（記録のないステージは最高点で代える） */
+  function lastScore(fid) {
+    const recs = stagesFlat.filter(st => st.chapter.field === fid).map(st => Store.stage(st.id)).filter(Boolean);
+    if (!recs.length) return null;
+    return recs.reduce((a, r) => a + (r.lastSure != null ? r.lastSure : r.bestSure != null ? r.bestSure : r.best || 0), 0) / recs.length;
+  }
   function radar(fields) {
     const n = fields.length, cx = 160, cy = 150, R = 96;
     const pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
@@ -909,10 +919,11 @@
   function scoreList(fields) {
     const rows = fields.map(f => {
       const v = fieldScore(f.id), all = stagesFlat.filter(st => st.chapter.field === f.id), done = all.filter(st => Store.stage(st.id)).length, p = v == null ? null : Math.round(v * 100);
-      return `<div class="mp-score"><span class="mp-score-name" title="${esc(f.name)}">${esc(f.name)}</span><div class="fb-bar"><i class="${p == null ? "" : tone(p)}" style="width:${p || 0}%"></i></div><b>${p == null ? "—" : p + "点"}</b><small class="muted">${done}/${all.length}</small></div>`;
+      const lv = lastScore(f.id), lp = lv == null ? null : Math.round(lv * 100), fromDiag = p != null && !done;
+      return `<div class="mp-score"><span class="mp-score-name" title="${esc(f.name)}">${esc(f.name)}</span><div class="fb-bar"><i class="${p == null ? "" : tone(p)}" style="width:${p || 0}%"></i></div><b>${p == null ? "—" : p + "点"}</b><small class="muted">${fromDiag ? "実力チェックの参考" : `${done}/${all.length}ステージ`}${lp != null && lp < p ? `・直近${lp}点` : ""}</small></div>`;
     });
     const vals = fields.map(f => fieldScore(f.id)).filter(v => v != null), avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100) : null;
-    return `<div class="mp-total">総合 <b>${avg == null ? "—" : avg}</b>点<small class="muted">／100点</small></div><div class="mp-scores">${rows.join("")}</div><p class="muted mp-score-note">点数は、その分野で挑戦したステージの最高正答率の平均です（「むずかしかった」を付けた正解＝たまたま当たった分は数えません）。右の数字は、挑戦したステージの数です。</p>`;
+    return `<div class="mp-total">総合 <b>${avg == null ? "—" : avg}</b>点<small class="muted">／100点</small></div><div class="mp-scores">${rows.join("")}</div><p class="muted mp-score-note">点数は、その分野で挑戦したステージの最高正答率の平均です（「むずかしかった」を付けた正解＝たまたま当たった分は数えません）。右の数字は、挑戦したステージの数（その分野の全ステージ中）。最高点より直近の点が低い分野は「直近◯点」も出します（前にできたのに、いま忘れかけているところ）。ステージをまだ解いていない分野は、実力チェックの結果を参考に出します。</p>`;
   }
   function renderMyPage(host) {
     if (!host) return;
@@ -931,7 +942,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

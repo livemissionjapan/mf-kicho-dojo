@@ -152,7 +152,7 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
   await t.test("実力チェック（キリモリ）：受けるたびに問題が変わる・どの分野も3問以上・30問", async () => {
     const r = await page.evaluate(() => {
       const D = window.KichoDojo, a = D.diagQuestions("inshoku", 0), b = D.diagQuestions("inshoku", 1);
-      const per = qs => { const f = {}; qs.forEach(q => { f[q.field] = (f[q.field] || 0) + 1; }); return f; };
+      const per = qs => { const f = {}; qs.forEach(q => { const k = D.qField(q); f[k] = (f[k] || 0) + 1; }); return f; };
       const ids = new Set(a.map(q => q.id));
       const more = [2, 3, 4].map(n => D.diagQuestions("inshoku", n)).map(qs => ({ n: qs.length, f: per(qs) }));
       return { na: a.length, nb: b.length, same: b.filter(q => ids.has(q.id)).length, fa: per(a), fb: per(b), uniq: new Set(a.map(q => q.id)).size, more };
@@ -161,6 +161,23 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
     assert.ok(r.same <= 10, `2回目と同じ問題が多すぎる：${r.same}問`);
     for (const m of r.more) assert.equal(m.n, 30);
     for (const f of [r.fa, r.fb, ...r.more.map(m => m.f)]) for (const [k, n] of Object.entries(f)) assert.ok(n >= 3, `分野 ${k} が ${n}問しかない ${JSON.stringify(f)}`);
+  });
+  await t.test("分野は「章の分野」にそろえる（問題ごとの分野とずれない）。点数の横に、挑戦した数と直近の点を出す", async () => {
+    const r = await page.evaluate(() => {
+      const D = window.KichoDojo, odd = D.Q.find(q => q.track !== "keiri" && D.stagesFlat.some(st => st.id === q.stage && st.chapter.field !== q.field));
+      const st = odd && D.stagesFlat.find(x => x.id === odd.stage);
+      // 同じステージを2回：1回目は全問正解、2回目は4割
+      const sid = D.stagesFlat.find(x => x.chapter.id === "r1").id;
+      Store.recordStage(sid, { rate: 1, sure: 1, cleared: true, weak: [], log: {} });
+      Store.recordStage(sid, { rate: 0.4, sure: 0.4, cleared: false, weak: [], log: {} });
+      const host = document.createElement("div"); D.renderMyPage(host);
+      return { has: !!odd, f: odd && D.qField(odd), chf: st && st.chapter.field, last: Store.stage(sid).lastSure, text: host.textContent };
+    });
+    assert.ok(r.has, "分野のずれた問題がある前提");
+    assert.equal(r.f, r.chf, "問題の分野は、その章の分野で数える");
+    assert.equal(r.last, 0.4, "直近の点を残す");
+    assert.match(r.text, /直近/);
+    assert.match(r.text, /ステージ/);
   });
   assert.deepEqual(errs, []);
 });

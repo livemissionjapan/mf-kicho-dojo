@@ -124,3 +124,8 @@ test("二択の問題：長いほうが正解、にかたよらない（文の�
   const longer = two.filter(q => q.choices[q.answer].length > q.choices[1 - q.answer].length);
   assert.ok(longer.length <= Math.ceil(two.length * 0.6), `二択${two.length}問のうち、長いほうが正解 ${longer.length}問：${longer.map(q => q.id).join(" ")}`);
 });
+
+test("キリモリ：どの章にも理解度チェックがある（店長編の主な章が抜けていた。2026-12-12）", () => {
+  const ins = D.chapters.filter(ch => ch.track === "inshoku");
+  bad(ins.filter(ch => !ch.check).map(ch => `${ch.id} ${ch.name}`), "理解度チェックのない章");
+});

@@ -101,7 +101,7 @@ window.Store = (function () {
     s.queue.push(own(rec.log)); save();
   }
   function queueLog(log) { const s = load(); s.queue.push(own(log)); save(); }
-  function recordDiag(diag, log) { const s = load(); s.diag = diag; s.queue.push(own(log)); save(); }
+  function recordDiag(diag, log) { const s = load(); s.diag = diag; s.diagRuns = s.diagRuns || {}; s.diagRuns.keiri = (s.diagRuns.keiri || 0) + 1; s.queue.push(own(log)); save(); } // 完了したときだけ回数を増やす（販売版はこの経路）
   /* 記帳・決算以外の道の実力診断（道ごとに持つ） */
   function recordDiagT(track, diag, log) { const s = load(); s.diagT = s.diagT || {}; s.diagT[track] = diag; s.diagRuns = s.diagRuns || {}; s.diagRuns[track] = (s.diagRuns[track] || 0) + 1; s.queue.push(own(log)); save(); } // diagRuns：何回受けたか（次の回は別の問題を出す）
   function toggleHard(qid, on) { const s = load(); const i = s.hard.indexOf(qid); if (on && i < 0) s.hard.push(qid); if (!on && i >= 0) s.hard.splice(i, 1); if (on) delete s.streak[qid]; markWeak(qid, on || s.miss.includes(qid)); save(); }
@@ -139,6 +139,8 @@ window.Store = (function () {
       s.stages[id] = { best: Math.max(l.best, r.best || 0), attempts: Math.max(l.attempts, r.attempts || 0), cleared: l.cleared || !!r.cleared, clearedAt: [l.clearedAt, r.clearedAt].filter(Boolean).sort()[0] || "", last: newer ? r.last : l.last, weak: l.weak || [],
         bestSure: bs.length ? Math.max(...bs) : undefined, lastSure: newer ? (r.lastSure != null ? r.lastSure : null) : l.lastSure, lastRate: newer ? r.lastRate : l.lastRate }; // 直近は新しい方。根拠のない直近（null）は未記録
     });
+    // 実力チェックの回数：サーバーが数えた完了数（記録IDの重複なし）と、端末の数の多い方（端末を変えても次の回の問題）
+    Object.entries(remote.diagN || {}).forEach(([t, n]) => { s.diagRuns = s.diagRuns || {}; if ((Number(n) || 0) > (s.diagRuns[t] || 0)) s.diagRuns[t] = Number(n); });
     if (remote.diag && remote.diag.fields && (!s.diag || (remote.diag.at || "") > (s.diag.at || ""))) s.diag = remote.diag;
     Object.entries(remote.diagT || {}).forEach(([t, d]) => { if (!d || !d.fields) return; s.diagT = s.diagT || {}; const l = s.diagT[t]; if (!l || (d.at || "") > (l.at || "")) s.diagT[t] = d; });
     // 苦手：問題ごとの最新（weak）を、時刻の新しい方で取り込む。weak を持たない旧い問題だけ、従来どおり和集合

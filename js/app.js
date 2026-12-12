@@ -144,6 +144,7 @@
     const i = st.chapter.stages.findIndex(s => s.id === st.id);
     return i === 0 || isCleared(st.chapter.stages[i - 1].id);
   }
+  const DIAG = C.diagName || "実力診断"; // 販売版は「実力チェック」（記録用の名前・IDは変えない）
   const chapterInfo = ch => window.KDRules.chapterStatus(ch, id => Store.stage(id), id => (qByStage[id] || []).length); // 本人・管理者・販売元で同じ判定（js/rules.js）
   const chapterDone = ch => window.KDRules.isFinished(chapterInfo(ch));
   const trackStages = t => stagesFlat.filter(s => trackOf(s.chapter) === t);
@@ -170,7 +171,7 @@
     else if ((view === "stage" || view === "result") && current) {
       parts.push(top, keiri);
       if (current.kind === "review") parts.push({ label: "苦手克服", go: () => showMarkList() }, { label: "解き直し", here: view === "stage" });
-      else if (current.kind === "diag") parts.push({ label: "実力診断", here: view === "stage" });
+      else if (current.kind === "diag") parts.push({ label: DIAG, here: view === "stage" });
       else if (current.kind === "exam") parts.push({ label: "卒業試験", here: view === "stage" });
       else if (current.kind === "check") { const ch = current.chapter; parts.push({ label: `第${ch.no}章 ${ch.name}`, go: () => openChapter(ch.id) }); parts.push({ label: ch.check.name, here: view === "stage" }); }
       else { const ch = current.chapter; parts.push({ label: `第${ch.no}章 ${ch.name}`, go: () => openChapter(ch.id) }); parts.push({ label: `${ch.no}-${ch.stages.findIndex(x => x.id === current.stage.id) + 1} ${current.stage.name}`, here: view === "stage" }); }
@@ -357,12 +358,12 @@
     const dg = $("#diag-card"); const diagQs = diagQuestions(homeTrack); const dS = diagOf(homeTrack); const TF = trackFields(homeTrack);
     const dAim = levelsOf(homeTrack).length ? `${diagQs.length}問で、${levelsOf(homeTrack).map(l => l.name).join("・")}のどこまで分かっているかと、${TF.length}つの分野の得意・苦手を見ます。何度でも受けられます` : isK && C.diagnostic.aim ? C.diagnostic.aim : `${diagQs.length}問で、${TF.length}つの分野のどこが得意でどこが苦手かを見える化します。クリア条件はありません`;
     if (!dS) {
-      dg.innerHTML = `<div class="diag-hero">${pic(isK ? C.diagnostic.img : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : "実力診断で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても、下の章からすぐ始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
+      dg.innerHTML = `<div class="diag-hero">${pic(isK ? C.diagnostic.img : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : DIAG + "で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても、下の章からすぐ始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
     } else {
       const worst = TF.map(f => ({ f, v: dS.fields[f.id] })).filter(x => x.v && x.v.t).sort((a, b) => pct(a.v.c, a.v.t) - pct(b.v.c, b.v.t))[0];
       const rec = worst ? chapterOfField(worst.f.id) : null;
       const lvRes = levelResult(homeTrack, dS);
-      dg.innerHTML = `${lvRes ? lvRes.html : ""}<div class="row" style="align-items:baseline"><h2 style="margin:0">${LVN(homeTrack)}の結果</h2><span class="muted">${esc(dS.correct)} / ${esc(dS.total)} 問正解・${esc((dS.at || "").slice(0, 10))}</span><span class="sp"></span><button class="d-btn" id="diag-start" type="button">もう一度診断</button></div>
+      dg.innerHTML = `${lvRes ? lvRes.html : ""}<div class="row" style="align-items:baseline"><h2 style="margin:0">${LVN(homeTrack)}の結果</h2><span class="muted">${esc(dS.correct)} / ${esc(dS.total)} 問正解・${esc((dS.at || "").slice(0, 10))}</span><span class="sp"></span><button class="d-btn" id="diag-start" type="button">もう一度${C.diagName ? "受ける" : "診断"}</button></div>
         ${fieldBars(dS.fields, { link: true, fields: TF })}
         ${lvRes ? "" : rec ? `<p class="muted">いちばん伸びしろがあるのは「${esc(worst.f.name)}」。<b>第${rec.no}章 ${esc(rec.name)}</b> から始めるのがおすすめです（分野名をタップで章へ）</p>` : ""}`;
     }
@@ -418,7 +419,7 @@
       <p class="muted">間違えた問題と「むずかしかった」の印を付けた問題（たまたま当たった問題も）が集まります。<b>2回続けて自信を持って正解すると、一覧から外れます。</b></p>
       <div class="weak-sum"><div><b>${items.length}</b><span>問</span></div><div><b>${nMiss}</b><span>間違えた</span></div><div><b>${nHard}</b><span>むずかしかった</span></div></div>
       ${items.length ? `<button class="btn block" id="weak-start" type="button">まとめて解き直す（${Math.min(5, items.length)}問）</button>` : '<p class="fb good" style="padding:12px">苦手はありません。この調子です。</p>'}` +
-      items.map(x => { const q = qById[x.id], st = stagesFlat.find(y => y.id === q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : "実力診断")}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
+      items.map(x => { const q = qById[x.id], st = stagesFlat.find(y => y.id === q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : DIAG)}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
     box.querySelectorAll("[data-go=top]").forEach(b => b.addEventListener("click", () => window.Finance.renderTrack()));
     box.querySelectorAll("[data-unmark]").forEach(b => b.addEventListener("click", () => { Store.dropWeak(b.dataset.unmark); showMarkList(); }));
     box.querySelectorAll("[data-solve]").forEach(b => b.addEventListener("click", () => startReview([b.dataset.solve])));
@@ -457,7 +458,7 @@
     }
     const s = Store.load();
     const dT = diagOf(trackOf(ch)); const dv = dT && dT.fields && dT.fields[ch.field];
-    $("#ch-diag").innerHTML = dv && dv.t ? `<span class="badge ${tone(pct(dv.c, dv.t))}">診断：${pct(dv.c, dv.t)}%（${dv.c}/${dv.t}）</span>` : "";
+    $("#ch-diag").innerHTML = dv && dv.t ? `<span class="badge ${tone(pct(dv.c, dv.t))}">${C.diagName ? "チェック" : "診断"}：${pct(dv.c, dv.t)}%（${dv.c}/${dv.t}）</span>` : "";
     const list = $("#stages"); list.innerHTML = "";
     ch.stages.forEach((st, i) => {
       const rec = Store.stage(st.id), open = stageUnlocked({ ...st, chapter: ch }), done = isCleared(st.id);
@@ -506,7 +507,7 @@
     renderQuestion(); show("stage");
   }
   /* 実力診断の名前：レベルのある道は「実力チェック」 */
-  const LVN = t => levelsOf(t).length ? "実力チェック" : "実力診断";
+  const LVN = t => levelsOf(t).length ? "実力チェック" : DIAG;
   const levelOfQ = q => { const st = stagesFlat.find(x => x.id === q.stage); const ch = st ? st.chapter : chapterOfCheck(q.stage); return ch ? ch.level : null; };
   /* いまのレベル：低いレベルから順に、正答率70%以上なら次へ。届かなかったレベルの、まだクリアしていない最初の章をすすめる */
   function levelResult(t, d) {
@@ -550,7 +551,7 @@
   function startDiag(t) {
     const track = typeof t === "string" ? t : "keiri";
     const qs = diagQuestions(track);
-    if (!qs.length) { toast("診断問題は準備中です"); return; }
+    if (!qs.length) { toast((C.diagName || "診断") + "の問題は準備中です"); return; }
     current = { kind: "diag", track, chapter: null, stage: { id: track === "keiri" ? "diag" : "diag-" + track, name: C.diagnostic.name, pass: 0 }, qs: qs.slice(), i: 0, correct: 0, wrong: [], hard: [], fields: {}, started: Date.now(), answered: false };
     $("#st-title").textContent = LVN(track);
     $("#st-aim").textContent = "分からなくても気にせず、今の感覚で答えてください";
@@ -955,7 +956,7 @@
     host.innerHTML = `
       <div class="mp-tiles">${tile(TRACK_NAME.keiri, "keiri")}${XT.map(x => tile(TRACK_NAME[x.track], x.track)).join("")}${(() => { const n = weakItems().length; return `<button class="mp-tile mp-mark" id="mp-weak" data-marks="hard" type="button"><span>苦手克服</span><b>${n}<small>問</small></b><small class="muted">${n ? "解き直す →" : "まだありません"}</small></button>`; })()}</div>
       ${charts ? `<div class="mp-charts">${charts}</div>`
-        : `<div class="mp-empty"><p class="muted">まだ記録がありません。好きな章から始めると、ここに進み具合と得意・苦手のグラフが出ます。実力診断を受けると、全分野の得意・苦手が一度に分かります。</p><button class="btn" id="mp-diag" type="button">実力診断を受ける</button></div>`}`;
+        : `<div class="mp-empty"><p class="muted">まだ記録がありません。好きな章から始めると、ここに進み具合と得意・苦手のグラフが出ます。${DIAG}を受けると、全分野の得意・苦手が一度に分かります。</p><button class="btn" id="mp-diag" type="button">${DIAG}を受ける</button></div>`}`;
     const b = host.querySelector("#mp-diag"); if (b) b.addEventListener("click", () => startDiag());
     host.querySelectorAll("[data-marks]").forEach(x => x.addEventListener("click", () => showMarkList()));
   }

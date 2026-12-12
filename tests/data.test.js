@@ -118,3 +118,9 @@ test("期限つきの問題（制度改正など）が期限切れになって�
   const today = new Date().toISOString().slice(0, 10);
   bad(Q.filter(q => q.valid_until && q.valid_until < today).map(q => `${q.id} valid_until=${q.valid_until}`), "期限切れ");
 });
+
+test("二択の問題：長いほうが正解、にかたよらない（文の長さで当てられないように。6割まで）", () => {
+  const two = Q.filter(q => q.type === "mc" && Array.isArray(q.choices) && q.choices.length === 2 && typeof q.answer === "number");
+  const longer = two.filter(q => q.choices[q.answer].length > q.choices[1 - q.answer].length);
+  assert.ok(longer.length <= Math.ceil(two.length * 0.6), `二択${two.length}問のうち、長いほうが正解 ${longer.length}問：${longer.map(q => q.id).join(" ")}`);
+});

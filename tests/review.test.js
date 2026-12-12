@@ -16,6 +16,17 @@ function storeWith(saved) {
   return ctx.Store;
 }
 
+test("この端末に保存できないとき（空き容量がない・プライベートモード）は、画面に知らせる合図を1回だけ出す", () => {
+  const events = [];
+  const ctx = { console, JSON, Math, Date, localStorage: { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } }, crypto: { randomUUID: () => "u-1" },
+    CustomEvent: function (type) { this.type = type; }, dispatchEvent: e => events.push(e.type) };
+  ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js/store.js"), "utf8"), ctx);
+  ctx.Store.answered("q1", false); ctx.Store.answered("q2", false);
+  assert.deepEqual(events, ["kd:save-failed"]);
+  assert.equal(fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8").includes('addEventListener("kd:save-failed"'), true, "画面がその合図を受けて知らせる");
+});
+
 test("前に付けた「たまたま当たった」は「むずかしかった」に入る", () => {
   const S = storeWith({ version: 2, name: "a", pin: "", deviceId: "d", stages: {}, diag: null, hard: ["q1"], lucky: ["q2", "q1"], queue: [] });
   const s = S.load();
@@ -134,6 +145,22 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
     await page.waitForSelector("#stage.active");
     assert.equal(await page.evaluate(() => window.KichoDojo.current.kind), "review");
     assert.ok(await page.evaluate(() => window.KichoDojo.current.qs.length) <= 5);
+    // 苦手克服の途中で「← 戻る」：章が無いので、苦手克服の一覧へ戻る（エラーにならない）
+    await page.click("#st-back");
+    await page.waitForSelector("#hard.active");
+  });
+  await t.test("実力チェック（キリモリ）：受けるたびに問題が変わる・どの分野も3問以上・30問", async () => {
+    const r = await page.evaluate(() => {
+      const D = window.KichoDojo, a = D.diagQuestions("inshoku", 0), b = D.diagQuestions("inshoku", 1);
+      const per = qs => { const f = {}; qs.forEach(q => { f[q.field] = (f[q.field] || 0) + 1; }); return f; };
+      const ids = new Set(a.map(q => q.id));
+      const more = [2, 3, 4].map(n => D.diagQuestions("inshoku", n)).map(qs => ({ n: qs.length, f: per(qs) }));
+      return { na: a.length, nb: b.length, same: b.filter(q => ids.has(q.id)).length, fa: per(a), fb: per(b), uniq: new Set(a.map(q => q.id)).size, more };
+    });
+    assert.equal(r.na, 30); assert.equal(r.nb, 30); assert.equal(r.uniq, 30, "同じ問題を2回出さない");
+    assert.ok(r.same <= 10, `2回目と同じ問題が多すぎる：${r.same}問`);
+    for (const m of r.more) assert.equal(m.n, 30);
+    for (const f of [r.fa, r.fb, ...r.more.map(m => m.f)]) for (const [k, n] of Object.entries(f)) assert.ok(n >= 3, `分野 ${k} が ${n}問しかない ${JSON.stringify(f)}`);
   });
   assert.deepEqual(errs, []);
 });

@@ -272,6 +272,7 @@
     navRestoring = true; navGuardUntil = Date.now() + 800;
     try { renderState(st); } finally { navRestoring = false; }
   });
+  window.addEventListener("kd:save-failed", () => toast("この端末に記録を保存できませんでした。空き容量やプライベートモードをご確認ください（記録はサーバーにも送っています）"));
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2400); }
   function confetti() {
     const box = el("div", "confetti"); document.body.appendChild(box);
@@ -513,14 +514,28 @@
     return { level: now, all, html: `<div class="lv-result"><div class="lv-now"><small>いまのレベル</small><b>${all ? "全レベル到達" : esc(now.name)}</b><span class="muted">${all ? "どのレベルも7割以上分かっています" : esc(now.sub) + "向けの内容から始めるのがおすすめです（7割以上で次のレベルへ）"}</span></div>${bars}${startCh && !all ? `<button class="btn" data-lvgo="${esc(startCh.id)}" type="button">第${startCh.no}章 ${esc(startCh.name)} から始める →</button>` : ""}</div>` };
   }
   /* 実力診断の問題：記帳・決算は診断用の30問。ほかの道は各ステージの1問目を、道の順に（最大24問・毎回同じ問題を同じ順番で） */
-  function diagQuestions(t) {
+  const diagRound = t => { try { const s = Store.load(); return ((s.diagRuns || {})[t]) || 0; } catch (e) { return 0; } };
+  function diagQuestions(t, round) {
     if ((!t || t === "keiri") && (qByStage.diag || []).length) return qByStage.diag;
     t = t || "keiri";
     const LV = levelsOf(t);
-    if (LV.length) { // レベルごとに最大10問：そのレベルの各ステージ（分割前）の1問目を、均等に選ぶ
+    if (LV.length) {
+      /* レベルごとに10問。2026-12-12 の見直し：
+       *  - 受けるたびに問題を変える（round＝何回目か）。同じステージの、別の問題を出すので、むずかしさはそろう
+       *  - 分野がかたよらないよう、それまでに出た数の少ない分野から順に選ぶ（どの分野も3問以上） */
+      const r = round == null ? diagRound(t) : round, seen = {};
       return LV.flatMap(l => {
-        const ps = trackStages(t).filter(st => st.chapter.level === l.id && (!st.base || st.base === st.id)).map(st => (qByStage[st.id] || [])[0]).filter(Boolean);
-        return ps.length <= 10 ? ps : Array.from({ length: 10 }, (_, i) => ps[Math.floor(i * ps.length / 10)]);
+        const sts = trackStages(t).filter(st => st.chapter.level === l.id && (!st.base || st.base === st.id) && (qByStage[st.id] || []).length);
+        const groups = {}; sts.forEach(st => { const f = qByStage[st.id][0].field; (groups[f] = groups[f] || []).push(st); });
+        Object.values(groups).forEach(g => { const k = r % g.length; g.push(...g.splice(0, k)); }); // 回ごとに、分野の中で選ぶステージをずらす
+        const out = [];
+        while (out.length < 10) {
+          const k = Object.keys(groups).filter(f => groups[f].length).sort((a, b) => (seen[a] || 0) - (seen[b] || 0) || a.localeCompare(b))[0];
+          if (!k) break;
+          const st = groups[k].shift(), all = qByStage[st.id], same = all.filter(x => x.field === k), qs = same.length ? same : all, q = qs[r % qs.length]; // 同じ分野の問題から選ぶ
+          seen[k] = (seen[k] || 0) + 1; out.push({ st, q });
+        }
+        return out.sort((a, b) => sts.indexOf(a.st) - sts.indexOf(b.st)).map(x => x.q); // 出す順は、章の順
       });
     }
     const picks = trackStages(t).filter(st => !st.base || st.base === st.id).map(st => (qByStage[st.id] || [])[0]).filter(Boolean);
@@ -844,7 +859,12 @@
   });
   $("#who-change").addEventListener("click", () => { Store.logout(); $("#who-name").textContent = ""; $("#name-input").value = ""; $("#pin-input").value = ""; $("#name-msg").textContent = ""; show("name"); });
   document.querySelectorAll("[data-go=home]").forEach(b => b.addEventListener("click", () => renderHome()));
-  $("#st-back").addEventListener("click", () => current && (current.kind === "diag" || current.kind === "exam") ? renderHome(current.track || "keiri") : openChapter(current.chapter.id));
+  $("#st-back").addEventListener("click", () => { // 苦手克服は章を持たないので、苦手の一覧へ戻る
+    if (!current) return;
+    if (current.kind === "review") return showMarkList();
+    if (current.kind === "diag" || current.kind === "exam" || !current.chapter) return renderHome(current.track || "keiri");
+    openChapter(current.chapter.id);
+  });
   $("#r-resend").addEventListener("click", async () => { if (rejected) return relogin(); const r = await Sheet.flush(); if (r.pin) { $("#r-send").textContent = rejectMsg(r.reason); $("#r-resend").textContent = "ログインし直す"; return; } toast(r.sent ? `${r.sent}件を送信しました` : "送信できませんでした"); renderHomeQuiet(); });
   function renderHomeQuiet() { const s = Store.load(); const n = $("#queue-note"); if (n) n.textContent = s.queue.length ? `未送信の記録 ${s.queue.length} 件` : ""; }
 
@@ -911,7 +931,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

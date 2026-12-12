@@ -33,7 +33,9 @@ window.Store = (function () {
     if (!state.deviceId) { state.deviceId = uuid(); save(); }
     return state;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { } }
+  // 保存できない（空き容量がない・プライベートモードなど）ときは、画面に知らせる合図を1回だけ出す（app.js が受けて知らせる）
+  let saveWarned = false;
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { if (!saveWarned) { saveWarned = true; try { window.dispatchEvent(new CustomEvent("kd:save-failed")); } catch (x) { } } } }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16); });
@@ -56,7 +58,7 @@ window.Store = (function () {
   function queueLog(log) { const s = load(); s.queue.push(log); save(); }
   function recordDiag(diag, log) { const s = load(); s.diag = diag; s.queue.push(log); save(); }
   /* 記帳・決算以外の道の実力診断（道ごとに持つ） */
-  function recordDiagT(track, diag, log) { const s = load(); s.diagT = s.diagT || {}; s.diagT[track] = diag; s.queue.push(log); save(); }
+  function recordDiagT(track, diag, log) { const s = load(); s.diagT = s.diagT || {}; s.diagT[track] = diag; s.diagRuns = s.diagRuns || {}; s.diagRuns[track] = (s.diagRuns[track] || 0) + 1; s.queue.push(log); save(); } // diagRuns：何回受けたか（次の回は別の問題を出す）
   function toggleHard(qid, on) { const s = load(); const i = s.hard.indexOf(qid); if (on && i < 0) s.hard.push(qid); if (!on && i >= 0) s.hard.splice(i, 1); if (on) delete s.streak[qid]; save(); }
   function isHard(qid) { return load().hard.includes(qid); }
   /* 答えた結果で苦手を更新する：間違えたら苦手に入れて数え直し。自信を持って2回続けて正解したら、苦手（間違えた・むずかしかった）から外す */

@@ -1,7 +1,7 @@
 /* キリモリの物語（株式会社マル食堂）。正本は inshoku-academy/docs/ストーリー設定.md
  * cast：人物（顔は img/face-<id>.jpg）／prologue：はじめに／chapters：章ごとの始まり（intro）と結末（outro）、結末のあとの店舗数（stores）
  * 吹き出し1つは40字以内、地の文は60字以内。who がない行は地の文（ナレーション）
- * 章のキー＝アプリの章id。まだアプリに無い章は予定id：第3章 h3／第4章 h4／第5章 h5／第6章 h6／第10章 r7／第14章 m1／第15章 m2／第16章 m3／第17章 m4／第18章 m5（無い章は表示されない） */
+ * 章のキー＝アプリの章id（全18章そろっている：第3章 h3／第4章 h4／第5章 h5／第6章 h6／第10章 r7／第14章 m1〜第18章 m5 など）。キーの無い章は物語を出さない */
 (function () {
   const INS = window.INSHOKU; if (!INS) return;
   INS.story = {

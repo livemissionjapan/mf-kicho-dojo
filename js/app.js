@@ -84,7 +84,7 @@
     const st = storyOf(t); if (!st) return "";
     const n = storesNow(t), names = st.stores.names || [];
     const allDone = !!(st.epilogue && chaptersOf(t).length && chaptersOf(t).every(chapterDone));
-    const shops = names.map((nm, i) => `<li class="${i < n ? "open" : ""}"><span class="shop-ic" aria-hidden="true">${i < n ? "🏠" : "＋"}</span><span>${esc(nm)}</span></li>`).join("");
+    const shops = names.map((nm, i) => `<li class="${i < n ? "open" : ""}"><span class="shop-ic" aria-hidden="true">${i < n ? "●" : "○"}</span><span>${esc(nm)}</span></li>`).join("");
     const cast = Object.entries(st.cast).map(([id, c]) => `<li><img class="tk-face" src="img/face-${esc(id)}.jpg" alt=""><div><b>${esc(c.name)}</b><span class="muted">${esc(c.role)}</span><small>${esc(c.note)}</small></div></li>`).join("");
     return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div><button class="d-btn" id="sc-prologue" type="button">はじめに（物語）を見る</button>${allDone ? '<button class="d-btn" id="sc-epilogue" type="button">エピローグを見る</button>' : ""}</div>
       <ol class="shops">${shops}</ol>
@@ -143,7 +143,7 @@
     parts.forEach((p, i) => {
       if (i) host.appendChild(el("span", "sep", "›"));
       if (p.go && !p.here) { const b = el("button", "crumb-link", esc(p.label)); b.type = "button"; b.addEventListener("click", p.go); host.appendChild(b); }
-      else host.appendChild(el("span", p.here ? "here" : "", (p.here ? "📍 " : "") + esc(p.label)));
+      else host.appendChild(el("span", p.here ? "here" : "", esc(p.label)));
     });
   }
   /* ---------- 画面の履歴（ブラウザ・スマホの「戻る」で、1つ前に見ていた画面へ） ----------
@@ -353,7 +353,7 @@
       const rec = Store.stage(C.exam.id);
       const passed = !!(rec && rec.cleared);
       const nQ = (qByStage[C.exam.id] || []).length;
-      ex.innerHTML = `<div class="diag-hero">${pic(C.exam.img, "cover")}<div><h2>${passed ? "🏅 " : ""}${esc(C.exam.name)}${passed ? "　合格" : ""}</h2><p class="muted">${esc(C.exam.aim)}（${nQ}問）</p>
+      ex.innerHTML = `<div class="diag-hero">${pic(C.exam.img, "cover")}<div><h2>${esc(C.exam.name)}${passed ? "　合格" : ""}</h2><p class="muted">${esc(C.exam.aim)}（${nQ}問）</p>
         ${passed ? `<p><span class="badge gold">${esc(C.exam.badge)}</span> <span class="muted">最高 ${Math.round(rec.best * 100)}%・${rec.attempts}回</span></p>` : ""}
         ${allDone ? `<button class="btn ${passed ? "secondary" : ""}" id="exam-start" type="button">${passed ? "もう一度受ける" : rec ? `再挑戦（前回 ${Math.round(rec.best * 100)}%）` : "卒業試験を受ける"}</button>` : `<p class="muted">🔒 全${C.chapters.length}章をクリアすると受けられます（残り ${C.chapters.filter(c => !chapterDone(c)).length}章）</p>`}
       </div></div>`;
@@ -421,7 +421,7 @@
       const rec = Store.stage(st.id), open = stageUnlocked({ ...st, chapter: ch }), done = isCleared(st.id);
       const b = el("button", "stage" + (done ? " done" : "") + (open ? "" : " locked")); b.type = "button";
       b.innerHTML = `${pic(st.img, "thumb")}<div class="st">${done ? "✓" : (ch.no + "-" + (i + 1))}</div><div><div class="nm">${esc(st.name)}</div><div class="aim">${esc(st.aim)}</div></div>
-        <div class="score">${rec ? Math.round(rec.best * 100) + "%" : (open ? "未挑戦" : "🔒")}</div>`;
+        <div class="score">${rec ? Math.round(rec.best * 100) + "%" : (open ? "未挑戦" : "まだ")}</div>`;
       if (open) b.addEventListener("click", () => startStage(st.id));
       list.appendChild(b);
     });
@@ -429,7 +429,7 @@
     if (ckN) {
       const rec = Store.stage(ck.id), passed = isCleared(ck.id), allSt = ch.stages.every(st => isCleared(st.id));
       const b = el("button", "stage check" + (passed ? " done" : "")); b.type = "button";
-      b.innerHTML = `<div class="st">${passed ? "✓" : "★"}</div><div><div class="nm">${esc(ck.name)}（${ckN}問）</div><div class="aim">この章をどこまで分かったかを確かめます。${Math.round(ck.pass * 100)}%以上で章クリア・バッジ。${allSt || passed ? "" : "ステージを飛ばして、いつでも受けられます"}</div></div>
+      b.innerHTML = `<div class="st">${passed ? "✓" : "章末"}</div><div><div class="nm">${esc(ck.name)}（${ckN}問）</div><div class="aim">この章をどこまで分かったかを確かめます。${Math.round(ck.pass * 100)}%以上で章クリア・バッジ。${allSt || passed ? "" : "ステージを飛ばして、いつでも受けられます"}</div></div>
         <div class="score">${rec ? Math.round(rec.best * 100) + "%" : "未挑戦"}</div>`;
       b.addEventListener("click", () => startCheck(ch.id));
       list.appendChild(b);
@@ -448,7 +448,7 @@
     $("#st-title").textContent = `${st.chapter.no}-${idx}　${st.name}`;
     $("#st-aim").textContent = st.aim;
     const ls = (window.LESSONS || {})[st.id];
-    $("#st-lesson").innerHTML = ls ? `<details class="card lesson" open><summary>📖 ${esc(ls.title)}</summary><div class="ls-body">${ls.html}</div></details>` : "";
+    $("#st-lesson").innerHTML = ls ? `<details class="card lesson" open><summary>${esc(ls.title)}</summary><div class="ls-body">${ls.html}</div></details>` : "";
     $("#st-pic").innerHTML = pic(st.img, "cover");
     setupStageDiagram(st.diagram);
     renderQuestion(); show("stage");
@@ -716,7 +716,7 @@
       r.title.textContent = cleared ? "章クリア！" : "もう少し";
       r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = cleared ? "var(--ok)" : "var(--ng)";
       r.sub.textContent = `正答率 ${Math.round(rate * 100)}%（章クリア ${Math.round(ck.pass * 100)}%）・${secs}秒`;
-      if (cleared && !wasDone) r.badge.innerHTML = `<div class="fb good"><div class="ttl">🏅 第${ch.no}章「${esc(ch.name)}」のバッジを獲得</div></div>`;
+      if (cleared && !wasDone) r.badge.innerHTML = `<div class="fb good"><div class="ttl">第${ch.no}章「${esc(ch.name)}」のバッジを獲得</div></div>`;
       const back = [...new Set(current.wrong.map(q => q.ref).filter(Boolean))].map(id => ch.stages.find(x => x.id === id || x.base === id)).filter(Boolean).sort((a, b) => ch.stages.indexOf(a) - ch.stages.indexOf(b));
       if (current.wrong.length) r.weak.innerHTML = "<div class='muted'>間違えた問題</div>" + current.wrong.map(q => `<div class="miss">${esc(q.stem)}</div>`).join("") +
         (back.length ? `<div class="muted" style="margin-top:8px">見直すとよいステージ</div>` + back.map(st => `<button class="d-btn" data-back="${esc(st.id)}" type="button">${ch.no}-${ch.stages.indexOf(st) + 1} ${esc(st.name)} →</button>`).join(" ") : "");
@@ -736,7 +736,7 @@
       r.sub.textContent = `正答率 ${Math.round(rate * 100)}%（合格 ${Math.round(pass * 100)}%）・${Math.round(secs / 60)}分`;
       r.map.innerHTML = fieldBars(current.fields, { link: true, fields: trackFields(current.track || "keiri") });
       r.map.querySelectorAll("[data-ch]").forEach(x => x.addEventListener("click", () => openChapter(x.dataset.ch)));
-      if (cleared) r.badge.innerHTML = `<div class="fb good"><div class="ttl">🏅 ${esc(C.exam.badge)}${wasDone ? "" : "　バッジを獲得"}</div><div>3店舗規模の飲食店の記帳代行を、一人で回せる水準です。</div></div>`;
+      if (cleared) r.badge.innerHTML = `<div class="fb good"><div class="ttl">${esc(C.exam.badge)}${wasDone ? "" : "　バッジを獲得"}</div><div>3店舗規模の飲食店の記帳代行を、一人で回せる水準です。</div></div>`;
       if (current.wrong.length) r.weak.innerHTML = "<div class='muted'>間違えた問題（章に戻って見直せます）</div>" + current.wrong.map(q => `<div class="miss">${esc(q.stem)}</div>`).join("");
       $("#r-retry").style.display = ""; stageForRetry = null;
       $("#r-retry").onclick = startExam;
@@ -750,7 +750,7 @@
       r.sub.textContent = `正答率 ${Math.round(rate * 100)}%（クリア条件：${n}問中${Math.ceil(n * pass - 1e-9)}問正解）・${secs}秒`;
       if (current.wrong.length) r.weak.innerHTML = "<div class='muted'>間違えた問題</div>" + current.wrong.map(q => `<div class="miss">${esc(q.stem)}</div>`).join("");
       else r.weak.innerHTML = "<div class='muted'>全問正解</div>";
-      if (cleared && !wasDone && chapterDone(st.chapter)) r.badge.innerHTML = `<div class="fb good"><div class="ttl">🏅 第${st.chapter.no}章「${esc(st.chapter.name)}」のバッジを獲得</div></div>`;
+      if (cleared && !wasDone && chapterDone(st.chapter)) r.badge.innerHTML = `<div class="fb good"><div class="ttl">第${st.chapter.no}章「${esc(st.chapter.name)}」のバッジを獲得</div></div>`;
       let nx = stagesFlat[stagesFlat.findIndex(x => x.id === st.id) + 1];
       if (nx && trackOf(nx.chapter) !== trackOf(st.chapter)) nx = null;
       if (cleared && nx) { next = nx.chapter.id === st.chapter.id ? { stage: nx } : { chapter: nx.chapter }; $("#r-next").textContent = nx.chapter.id === st.chapter.id ? "次のステージへ →" : `第${nx.chapter.no}章へ →`; }

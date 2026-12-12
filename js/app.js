@@ -37,7 +37,7 @@
     if (!c) return `<div class="tk-narr ${cls || ""}">${esc(line.line)}</div>`;
     return `<div class="tk ${cls || ""}" data-who="${esc(line.who)}"><img class="tk-face" src="img/face-${esc(line.who)}.jpg" alt="" onerror="this.style.visibility='hidden'"><div class="tk-col"><div class="tk-name">${esc(c.short)}</div><div class="tk-body"><div class="tk-line">${esc(line.line)}</div></div></div></div>`; // 名前は吹き出しの外（LINE と同じ）
   }
-  const talkHtml = (lines, st, cls) => `<div class="talk">${(lines || []).map(l => bubble(l, st, cls)).join("")}</div>`;
+  const talkHtml = (lines, st, cls) => `<div class="talk${cls ? " talk-" + cls : ""}">${(lines || []).map(l => bubble(l, st, cls)).join("")}</div>`; // talk-voice：答えたあとのひとこと（背景が顔まで包む）
   /* 物語の場面：メッセンジャーのように「…」（入力中）が動き、最初のせりふは約1秒、あとは2〜3秒ごとに自動で出る（長いせりふほど少し長く待つ）。
    * 出るたびに、いちばん新しいせりふまで自動でスクロール。「つづき」で待たずに次へ。いつでも飛ばせる。動きを減らす設定では一度に全部出す */
   function playScene(o) {
@@ -53,10 +53,16 @@
     const typing = el("div", "scene-typing"); typing.setAttribute("aria-hidden", "true"); typing.innerHTML = "<i></i><i></i><i></i>";
     const wait = l => Math.min(3000, 2000 + String((l && l.line) || "").length * 30); // 2〜3秒
     const toBottom = () => scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduce ? "auto" : "smooth" });
-    const close = byPop => { clearTimeout(timer); ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); if (o.done) o.done(); };
+    const close = byPop => { clearTimeout(timer); ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); if (o.done) o.done(byPop === true); };
     const later = ms => { timer = setTimeout(() => { if (ov.isConnected) step(); }, ms); };
     const step = () => {
       clearTimeout(timer);
+      if (i >= lines.length) return close();
+      while (i < lines.length && lines[i].img && !lines[i].line) { // 場面が変わる：絵を差しかえ、区切りを入れる
+        const p0 = $(".scene-pic", ov), html = pic(lines[i].img, "scene-pic");
+        if (p0) p0.outerHTML = html; else $(".scene-head", ov).insertAdjacentHTML("afterend", html);
+        typing.insertAdjacentHTML("beforebegin", `<div class="scene-cut" aria-hidden="true">${pic(lines[i].img, "scene-cut-pic")}</div>`); i++;
+      }
       if (i >= lines.length) return close();
       typing.insertAdjacentHTML("beforebegin", bubble(lines[i], st, reduce ? "" : "pop")); i++;
       if (i >= lines.length) typing.remove();
@@ -70,6 +76,37 @@
     box.appendChild(typing);
     if (reduce) { while (i < lines.length) step(); } else later(1000); // 最初のせりふは約1秒で（始まったと分かるように）
     nx.focus();
+  }
+  /* 登場人物の紹介（マル食堂について知る）。初めてのときは、はじめにの物語のあとに出して「学びをはじめる」で閉じる。
+   * 物語の場面と同じ枠（#scene-ov）を使うので、ブラウザの戻る・「閉じる」の扱いも同じ */
+  function showCast(o) {
+    o = o || {}; const st = o.story; if (!st) return;
+    const old = $("#scene-ov"); if (old) old.remove();
+    const ov = el("div", "scene-ov cast-ov"); ov.id = "scene-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "マル食堂について");
+    const names = st.stores.names || [];
+    const cards = Object.entries(st.cast).map(([id, c]) => `<li class="cast-card"><img class="cast-body" src="img/cast-${esc(id)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+      <div class="cast-tx"><div class="cast-name"><img class="tk-face" src="img/face-${esc(id)}.jpg" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div></div>
+      <p>${esc(c.note)}</p><dl><div><dt>大切にしていること</dt><dd>${esc(c.motto || "")}</dd></div><div><dt>物語では</dt><dd>${esc(c.part || "")}</dd></div></dl></div></li>`).join("");
+    ov.innerHTML = `<div class="scene-box"><div class="scene-head"><div><div class="scene-part">${esc(st.company)}</div><div class="scene-title">マル食堂について</div></div><button class="scene-skip" type="button">閉じる</button></div>
+      <p class="cast-lead">${esc(st.tagline || "")}</p>
+      <p class="cast-shops">お店：${names.slice(0, st.stores.start).map(esc).join("・")}の${st.stores.start}店舗。めざすは${st.stores.goal}店舗</p>
+      ${o.first ? "" : '<button class="btn secondary block cast-story" type="button">はじめにの物語を読む</button>'}
+      <h3 class="cast-h">登場人物（${Object.keys(st.cast).length}人）</h3><ul class="cast-list">${cards}</ul>
+      <button class="btn block lg cast-go" type="button">${o.first ? "学びをはじめる" : "閉じる"}</button></div>`;
+    document.body.appendChild(ov);
+    const close = byPop => { ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); };
+    const onKey = e => { if (e.key === "Escape") close(); };
+    $(".scene-skip", ov).addEventListener("click", () => close()); $(".cast-go", ov).addEventListener("click", () => close());
+    const sb = $(".cast-story", ov); if (sb) sb.addEventListener("click", () => { close(); setTimeout(() => playProlog(st, false), 350); });
+    document.addEventListener("keydown", onKey);
+    sceneOpened(close);
+    $(".cast-go", ov).focus({ preventScroll: true });
+  }
+  /* はじめにの物語。first のときは、閉じたら（戻るで閉じたとき以外）登場人物の紹介へ */
+  function playProlog(st, first) {
+    markSeen("prologue");
+    playScene({ story: st, lines: st.prologue, title: "マル食堂へ、ようこそ", img: "cast-all", endLabel: first ? "つぎへ：登場人物" : "閉じる",
+      done: byPop => { if (first && !byPop && !seen("cast")) { markSeen("cast"); setTimeout(() => { if (!$("#scene-ov")) showCast({ story: st, first: true }); }, 350); } } });
   }
   const seenKey = id => "kirimori_seen_" + id;
   const seen = id => { try { return localStorage.getItem(seenKey(id)) === "1"; } catch (e) { return true; } };
@@ -85,10 +122,9 @@
     const n = storesNow(t), names = st.stores.names || [];
     const allDone = !!(st.epilogue && chaptersOf(t).length && chaptersOf(t).every(chapterDone));
     const shops = names.map((nm, i) => `<li class="${i < n ? "open" : ""}"><span class="shop-ic" aria-hidden="true">${i < n ? "●" : "○"}</span><span>${esc(nm)}</span></li>`).join("");
-    const cast = Object.entries(st.cast).map(([id, c]) => `<li><img class="tk-face" src="img/face-${esc(id)}.jpg" alt=""><div><b>${esc(c.name)}</b><span class="muted">${esc(c.role)}</span><small>${esc(c.note)}</small></div></li>`).join("");
-    return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div><button class="d-btn" id="sc-prologue" type="button">はじめに（物語）を見る</button>${allDone ? '<button class="d-btn" id="sc-epilogue" type="button">エピローグを見る</button>' : ""}</div>
+    return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div>${allDone ? '<button class="d-btn" id="sc-epilogue" type="button">エピローグを見る</button>' : ""}</div>
       <ol class="shops">${shops}</ol>
-      <details class="sc-cast"><summary>登場人物（${Object.keys(st.cast).length}人）</summary><ul>${cast}</ul></details></div>`;
+      <button class="btn secondary block sc-about" id="sc-about" type="button"><span class="sc-faces" aria-hidden="true">${Object.keys(st.cast).map(id => `<img src="img/face-${esc(id)}.jpg" alt="">`).join("")}</span><span>マル食堂について知る<small>物語のはじまりと、登場人物${Object.keys(st.cast).length}人</small></span></button></div>`;
   }
 
   const stagesFlat = [];
@@ -299,8 +335,8 @@
     let sc = $("#story-card-host"); if (!sc) { sc = el("div", "card"); sc.id = "story-card-host"; $("#diag-card").before(sc); }
     const hs = storyOf(homeTrack); sc.style.display = hs ? "" : "none"; sc.innerHTML = storyCard(homeTrack);
     if (hs) {
-      const pro = () => { markSeen("prologue"); playScene({ story: hs, lines: hs.prologue, title: "マル食堂へ、ようこそ", img: "cast-all", endLabel: "はじめる" }); };
-      $("#sc-prologue").addEventListener("click", pro);
+      $("#sc-about").addEventListener("click", () => showCast({ story: hs }));
+      const pro = () => playProlog(hs, true);
       const epi = $("#sc-epilogue"); if (epi) epi.addEventListener("click", () => playEpilogue(hs));
       if (!seen("prologue")) setTimeout(() => { if ($("#home").classList.contains("active")) pro(); }, 150);
     }
@@ -875,7 +911,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

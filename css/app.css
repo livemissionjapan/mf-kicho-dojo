@@ -502,8 +502,8 @@ body{line-height:1.7}
 .tk-line{font-size:16px;line-height:1.65}
 .tk-narr{font-size:15px;color:var(--muted);padding:2px 4px;line-height:1.7}
 .fb .talk{margin-top:12px}
-.tk.voice .tk-body{background:var(--card);border-color:var(--accent);border-left-width:4px}
-.tk.voice .tk-body::before{border-color:var(--accent)}
+/* 答えたあとのひとこと：色のついた背景で、顔のアイコンと吹き出しをまとめて包む（LINE のトーク画面のように） */
+.talk.talk-voice{background:var(--accent-soft);border-radius:12px;padding:12px}
 .tk[data-who=maruyama] .tk-face{box-shadow:0 0 0 2px #2b3f73}
 .tk.pop{animation:pop .22s ease both}
 @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -575,3 +575,25 @@ body{line-height:1.7}
 .adm-choices{margin:8px 0;padding-left:1.4em}.adm-choices li{padding:6px 0;line-height:1.5}
 .adm-choices li.ok{color:var(--ok);font-weight:700}.adm-choices li.ng{color:var(--ng,#c0392b);font-weight:700}
 .adm-exp{margin-top:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}.adm-exp p{margin:6px 0;line-height:1.7}
+
+/* 物語の場面が変わるところ（絵の差しかえ） */
+.scene-cut{margin:8px 0 4px}.scene-cut-pic{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;border-radius:8px;background:var(--card)}
+/* 登場人物の紹介（マル食堂について知る） */
+.cast-lead{margin:4px 0 4px;font-weight:700;line-height:1.7}
+.cast-shops{margin:0 0 12px;color:var(--muted);font-size:14px}
+.cast-h{margin:16px 0 8px}
+.cast-list{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:12px}
+.cast-card{display:grid;grid-template-columns:96px 1fr;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.cast-body{width:96px;height:144px;object-fit:contain;background:#fbeedd;border-radius:8px}
+.cast-name{display:flex;gap:8px;align-items:center}.cast-name .tk-face{width:40px;height:40px}
+.cast-name b{display:block;font-size:16px}.cast-name span{display:block;font-size:13px;color:var(--muted)}
+.cast-tx p{margin:8px 0;font-size:14px;line-height:1.7}
+.cast-tx dl{margin:0;font-size:13px;line-height:1.6}.cast-tx dl div{margin-top:4px}.cast-tx dt{color:var(--muted);font-weight:700}.cast-tx dd{margin:0}
+/* 章の一覧の「マル食堂について知る」：顔を並べて、大きく見つけやすく */
+.sc-about{display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;min-height:56px;margin-top:12px;white-space:normal}
+.sc-about small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.sc-faces{display:flex;flex:none}.sc-faces img{width:28px;height:28px;border-radius:50%;border:2px solid var(--card);margin-left:-8px;background:#fbeedd}.sc-faces img:first-child{margin-left:0}
+/* 全身の絵は余白が広いので、人物の部分を大きく見せる／ボタンは顔を上、文言を下にして1行で読めるように */
+.cast-body{object-fit:cover;object-position:center 30%}
+.sc-about{flex-direction:column;align-items:flex-start;gap:6px;padding:12px 16px;font-size:17px}
+.sc-about>span:last-child{white-space:nowrap}

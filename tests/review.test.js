@@ -111,6 +111,19 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
     assert.ok(log.hard.split(";").includes("W:" + wrongId), "間違えた問題が W: で入る");
     const f = JSON.parse(log.fields);
     assert.equal(f._sure, log.correct - 1, "自信を持って正解した数＝正解数−むずかしかった");
+    // 本人の答え（どれを選んで間違えたか）が _ans に入る：間違いと印の問題だけ
+    const q0 = await page.evaluate(id => { const q = window.KichoDojo.Q.find(x => x.id === id); return { choices: q.choices, answer: q.answer }; }, wrongId);
+    assert.ok(f._ans && typeof f._ans[wrongId] === "string", "間違えた問題の答えが入る");
+    assert.notEqual(f._ans[wrongId], q0.choices[q0.answer], "選んだ（まちがった）選択肢の文字");
+    assert.ok(q0.choices.includes(f._ans[wrongId]));
+    assert.equal(Object.keys(f._ans).length, 2, "間違い1問＋印1問だけ");
+    // 答えの文字の決まり（管理画面と同じ）
+    const t = await page.evaluate(() => { const A = window.KichoDojo.answerText; return [
+      A({ type: "mc", choices: ["あ", "い"] }, 1),
+      A({ type: "journal" }, { debit: "仕入", debitTax: "課税", credit: "現金", creditTax: "対象外" }),
+      A({ type: "spot" }, [2, 0]),
+      A({ type: "order", items: ["A", "B", "C"] }, [2, 0, 1])]; });
+    assert.deepEqual(t, ["い", "借方 仕入（課税）／貸方 現金（対象外）", "1行目・3行目", "C → A → B"]);
 
     await page.evaluate(() => window.Finance.renderTrack());
     await page.click("#mp-weak");

@@ -108,7 +108,17 @@ test("どの画面幅でも崩れない", { timeout: 600000 }, async t => {
       await page.waitForSelector("[data-tab]");
       for (const tab of ["overview", "people", "stages", "staff", "settings", "kirimori"]) {
         await page.click(`[data-tab=${tab}]`); await check(`管理 ${tab}`);
-        if (tab === "people") { await page.click("#adm-body [data-person]"); await check("管理 人の詳細"); }
+        if (tab === "people") {
+          await page.click("#adm-body [data-person]"); await check("管理 人の詳細");
+          // 点（ステージ）→ そのステージの全問題 → 問題の中身（正解と本人の答え）
+          await page.click("#adm-body [data-adm-stg]"); await page.waitForSelector("#adm-modal"); await check("管理 ステージの問題");
+          await page.click("#adm-modal [data-adm-q]"); await page.waitForSelector("#adm-modal .adm-qstem"); await check("管理 問題の中身");
+          assert.match(await page.textContent("#adm-modal"), /正解/);
+          await page.click("#adm-modal .adm-modal-back"); await page.waitForSelector("#adm-modal [data-adm-q]");
+          await page.click("#adm-modal .adm-modal-x"); assert.equal(await page.locator("#adm-modal").count(), 0);
+          assert.match(await page.textContent("#adm-body"), /テストの結果/);
+          assert.match(await page.textContent("#adm-body"), /はじめた日/);
+        }
       }
       // キリモリ（販売版）の入り口：アカデミーから迷わず入れる
       const ks = await page.$$eval("#adm-body a[href]", as => as.map(a => a.href));

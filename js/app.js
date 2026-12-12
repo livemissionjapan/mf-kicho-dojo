@@ -535,8 +535,18 @@
     $("#q-next").style.display = "none";
     const r = renderers[q.type]; if (r) r(q, box); else box.appendChild(el("p", "muted", "未対応の問題タイプ: " + esc(q.type)));
   }
-  function finishQuestion(q, ok, detail) {
+  /* 答えの文字：管理者が「どれを選んで間違えたか」を見るため。正解は answerText(q, 正解の raw) */
+  function answerText(q, raw) {
+    if (raw == null) return "";
+    if (q.type === "journal") return `借方 ${raw.debit || "—"}（${raw.debitTax || "—"}）／貸方 ${raw.credit || "—"}（${raw.creditTax || "—"}）`;
+    if (q.type === "spot") return [].concat(raw).map(Number).sort((a, b) => a - b).map(i => `${i + 1}行目`).join("・") || "（選ばず）";
+    if (q.type === "order") return [].concat(raw).map(i => (q.items || [])[i]).join(" → ");
+    return q.choices && typeof raw === "number" ? String(q.choices[raw]) : String(raw);
+  }
+  const rightRaw = q => q.type === "order" ? (q.items || []).map((_, i) => i) : q.answer;
+  function finishQuestion(q, ok, detail, raw) {
     current.answered = true;
+    (current.given = current.given || {})[q.id] = answerText(q, raw).slice(0, 120);
     if (ok) current.correct++; else current.wrong.push(q);
     const wasHard = Store.isHard(q.id); // 前から付いていた印は、この画面で外しても消さない
     Store.answered(q.id, ok);
@@ -562,7 +572,7 @@
     mc: mcLike, case: mcLike,
     sort2(q, box) {
       const g = el("div", "choices two");
-      q.choices.forEach((c, i) => { const b = el("button", "choice", esc(c)); b.type = "button"; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, i, q.answer); finishQuestion(q, i === q.answer); }); g.appendChild(b); });
+      q.choices.forEach((c, i) => { const b = el("button", "choice", esc(c)); b.type = "button"; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, i, q.answer); finishQuestion(q, i === q.answer, "", i); }); g.appendChild(b); });
       box.appendChild(g);
     },
     journal(q, box) {
@@ -591,7 +601,7 @@
         wrap.querySelectorAll(".chip").forEach(c => { const k = c.dataset.k; if (c.dataset.v === q.answer[k]) c.classList.add("correct"); else if (c.dataset.v === picked[k]) c.classList.add("wrong"); c.disabled = true; });
         btn.disabled = true;
         wrap.appendChild(el("table", "jresult", `<thead><tr><th colspan="2">借方</th><th colspan="2">貸方</th></tr></thead><tbody><tr><td>${esc(q.answer.debit)}</td><td class="tx">${esc(q.answer.debitTax)}</td><td>${esc(q.answer.credit)}</td><td class="tx">${esc(q.answer.creditTax)}</td></tr></tbody>`));
-        finishQuestion(q, okAll, okAll ? "" : "正しい仕訳を緑で表示");
+        finishQuestion(q, okAll, okAll ? "" : "正しい仕訳を緑で表示", { ...picked });
       });
       wrap.appendChild(btn); box.appendChild(wrap);
     },
@@ -612,7 +622,7 @@
         if (current.answered) return; const ans = new Set(q.answer);
         const ok = ans.size === sel.size && [...ans].every(i => sel.has(i));
         tb.querySelectorAll("tr").forEach((tr, i) => { tr.classList.remove("sel", "pick"); if (ans.has(i) && sel.has(i)) tr.classList.add("correct"); else if (ans.has(i)) tr.classList.add("missed"); else if (sel.has(i)) tr.classList.add("wrong"); });
-        btn.disabled = true; finishQuestion(q, ok, ok ? "" : "緑＝正しく見つけた・橙＝見落とし・赤＝違う行");
+        btn.disabled = true; finishQuestion(q, ok, ok ? "" : "緑＝正しく見つけた・橙＝見落とし・赤＝違う行", [...sel]);
       });
       box.appendChild(btn);
     },
@@ -636,7 +646,7 @@
         list.querySelectorAll(".oitem").forEach((it, pos) => { const good = items[pos].i === pos; if (!good) ok = false; it.classList.add(good ? "correct" : "wrong"); it.querySelectorAll("button").forEach(b => b.disabled = true); });
         btn.disabled = true;
         if (!ok) box.insertBefore(el("div", "muted", "正しい順：<ol style='margin:4px 0 0 18px;padding:0'>" + q.items.map(t => "<li>" + esc(t) + "</li>").join("") + "</ol>"), btn);
-        finishQuestion(q, ok);
+        finishQuestion(q, ok, "", items.map(x => x.i));
       });
       box.appendChild(btn);
     }
@@ -649,7 +659,7 @@
   function mcLike(q, box) {
     const allNum = q.choices.every(isNum);
     const g = el("div", "choices" + (allNum ? " numchoices" : "")); const order = shuffle(q.choices.map((c, i) => i));
-    order.forEach((idx, k) => { const b = el("button", "choice", `<span class="k">${"ABCD"[k]}</span>${allNum ? numHtml(q.choices[idx]) : `<span>${esc(q.choices[idx])}</span>`}`); b.type = "button"; b.dataset.idx = idx; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, idx, q.answer); finishQuestion(q, idx === q.answer); }); g.appendChild(b); });
+    order.forEach((idx, k) => { const b = el("button", "choice", `<span class="k">${"ABCD"[k]}</span>${allNum ? numHtml(q.choices[idx]) : `<span>${esc(q.choices[idx])}</span>`}`); b.type = "button"; b.dataset.idx = idx; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, idx, q.answer); finishQuestion(q, idx === q.answer, "", idx); }); g.appendChild(b); });
     box.appendChild(g);
   }
   function lockChoices(g, picked, answer) {
@@ -665,7 +675,9 @@
     const wrongIds = current.wrong.map(q => q.id), unsure = current.qs.filter(q => current.hard.includes(q.id) && !wrongIds.includes(q.id));
     unsure.forEach(q => { const fv = current.fields[q.field]; if (fv && fv.c > 0) fv.c--; }); // 自信のない正解は、分野の実力に数えない
     const sure = current.correct - unsure.length; current.sure = sure;
-    const base = { logId: Store.uuid(), at: new Date().toISOString(), name: s.name, deviceId: s.deviceId, correct: current.correct, total: n, rate: Math.round(rate * 1000) / 1000, seconds: secs, hard: current.hard.concat(wrongIds.map(x => "W:" + x)).join(";"), fields: JSON.stringify(Object.assign({}, current.fields, { _sure: sure })), app: C.version };
+    const ans = {}; current.qs.forEach(q => { if ((wrongIds.includes(q.id) || current.hard.includes(q.id)) && current.given && current.given[q.id] != null) ans[q.id] = current.given[q.id]; }); // 本人の答え（間違いと印の問題だけ）
+    const extra = Object.keys(ans).length ? { _sure: sure, _ans: ans } : { _sure: sure };
+    const base = { logId: Store.uuid(), at: new Date().toISOString(), name: s.name, deviceId: s.deviceId, correct: current.correct, total: n, rate: Math.round(rate * 1000) / 1000, seconds: secs, hard: current.hard.concat(wrongIds.map(x => "W:" + x)).join(";"), fields: JSON.stringify(Object.assign({}, current.fields, extra)), app: C.version };
     const sureRate = n ? sure / n : 0;
     const r = { title: $("#r-title"), big: $("#r-big"), sub: $("#r-sub"), map: $("#r-map"), weak: $("#r-weak"), badge: $("#r-badge") };
     r.badge.innerHTML = ""; r.map.innerHTML = ""; r.weak.innerHTML = "";
@@ -675,7 +687,7 @@
       const diag = { fields: current.fields, correct: current.correct, total: n, at: base.at };
       if (Object.keys(lvT).length) diag.levels = lvT;
       const dTrack = current.track || "keiri", dTF = trackFields(dTrack);
-      const dLog = { ...base, chapter: current.stage.id, chapterName: "実力診断" + (dTrack === "keiri" ? "" : "（" + TRACK_NAME[dTrack] + "）"), stage: current.stage.id, stageName: LVN(dTrack), fields: JSON.stringify(Object.assign({}, current.fields, { _sure: sure }, Object.keys(lvT).length ? { _lv: lvT } : {})), cleared: true, weak: dTF.filter(f => current.fields[f.id] && pct(current.fields[f.id].c, current.fields[f.id].t) < 80).map(f => f.name).join(";") };
+      const dLog = { ...base, chapter: current.stage.id, chapterName: "実力診断" + (dTrack === "keiri" ? "" : "（" + TRACK_NAME[dTrack] + "）"), stage: current.stage.id, stageName: LVN(dTrack), fields: JSON.stringify(Object.assign({}, current.fields, extra, Object.keys(lvT).length ? { _lv: lvT } : {})), cleared: true, weak: dTF.filter(f => current.fields[f.id] && pct(current.fields[f.id].c, current.fields[f.id].t) < 80).map(f => f.name).join(";") };
       if (dTrack === "keiri") Store.recordDiag(diag, dLog); else Store.recordDiagT(dTrack, diag, dLog);
       r.title.textContent = LVN(dTrack) + "の結果"; r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = "var(--accent)";
       r.sub.textContent = `${secs}秒。分野ごとの正答率です。低いところから学ぶと効率的です`;
@@ -863,7 +875,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

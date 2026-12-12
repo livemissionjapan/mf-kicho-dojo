@@ -97,7 +97,7 @@ window.Store = (function () {
     const s = load();
     const prev = s.stages[id] || { best: 0, attempts: 0, cleared: false, weak: [] };
     const sure = rec.sure != null ? rec.sure : rec.rate; // 自信を持って正解した率（「むずかしかった」を付けた正解は数えない）
-    s.stages[id] = { best: Math.max(prev.best, rec.rate), bestSure: Math.max(prev.bestSure != null ? prev.bestSure : 0, sure), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, last: new Date().toISOString(), lastSure: sure, weak: rec.weak }; // lastSure：直近の回の点（最高点とは別に、忘れかけを見つける）
+    s.stages[id] = { best: Math.max(prev.best, rec.rate), bestSure: Math.max(prev.bestSure != null ? prev.bestSure : 0, sure), attempts: prev.attempts + 1, cleared: prev.cleared || rec.cleared, clearedAt: prev.clearedAt || (rec.cleared ? new Date().toISOString() : ""), last: new Date().toISOString(), lastSure: sure, weak: rec.weak }; // lastSure：直近の回の点（最高点とは別に、忘れかけを見つける）
     s.queue.push(own(rec.log)); save();
   }
   function queueLog(log) { const s = load(); s.queue.push(own(log)); save(); }
@@ -136,7 +136,7 @@ window.Store = (function () {
       const l = s.stages[id] || { best: 0, attempts: 0, cleared: false, weak: [], last: "" };
       const newer = (r.last || "") > (l.last || "");
       const bs = [l.bestSure, r.bestSure].filter(v => v != null);
-      s.stages[id] = { best: Math.max(l.best, r.best || 0), attempts: Math.max(l.attempts, r.attempts || 0), cleared: l.cleared || !!r.cleared, last: newer ? r.last : l.last, weak: l.weak || [],
+      s.stages[id] = { best: Math.max(l.best, r.best || 0), attempts: Math.max(l.attempts, r.attempts || 0), cleared: l.cleared || !!r.cleared, clearedAt: [l.clearedAt, r.clearedAt].filter(Boolean).sort()[0] || "", last: newer ? r.last : l.last, weak: l.weak || [],
         bestSure: bs.length ? Math.max(...bs) : undefined, lastSure: newer ? (r.lastSure != null ? r.lastSure : null) : l.lastSure, lastRate: newer ? r.lastRate : l.lastRate }; // 直近は新しい方。根拠のない直近（null）は未記録
     });
     if (remote.diag && remote.diag.fields && (!s.diag || (remote.diag.at || "") > (s.diag.at || ""))) s.diag = remote.diag;

@@ -144,7 +144,8 @@
     const i = st.chapter.stages.findIndex(s => s.id === st.id);
     return i === 0 || isCleared(st.chapter.stages[i - 1].id);
   }
-  const chapterDone = ch => ch.check && (qByStage[ch.check.id] || []).length ? isCleared(ch.check.id) : ch.stages.every(s => isCleared(s.id)); // チェックがある章は、チェックに合格したら章クリア（ステージを飛ばして受けてもよい）
+  const chapterInfo = ch => window.KDRules.chapterStatus(ch, id => Store.stage(id), id => (qByStage[id] || []).length); // 本人・管理者・販売元で同じ判定（js/rules.js）
+  const chapterDone = ch => window.KDRules.isFinished(chapterInfo(ch));
   const trackStages = t => stagesFlat.filter(s => trackOf(s.chapter) === t);
   const overallRate = t => { const l = trackStages(t); return l.length ? l.filter(s => isCleared(s.id)).length / l.length : 0; };
 
@@ -380,7 +381,7 @@
       const done = chapterDone(ch);
       const w = el("div", "world" + (done ? " done" : ""));
       w.innerHTML = `${pic(ch.img, "thumb")}<div class="no">${done ? "✓" : ch.no}</div>
-        <div><div class="ttl">${esc(ch.name)} <span class="muted" style="font-weight:400;font-size:13px">${esc(ch.sub)}</span>${done ? ' <span class="badge gold">バッジ</span>' : ""}</div>
+        <div><div class="ttl">${esc(ch.name)} <span class="muted" style="font-weight:400;font-size:13px">${esc(ch.sub)}</span>${done ? (chapterInfo(ch).state === "legacy" ? ' <span class="badge" title="旧版のステージを全部クリア済み。章末チェックに合格すると現行版の修了になります">旧版修了</span>' : ' <span class="badge gold">バッジ</span>') : chapterInfo(ch).stagesDone === ch.stages.length ? ' <span class="badge">章末チェック待ち</span>' : ""}</div>
         <div class="sub">${esc(ch.goal)}</div><div class="dots">${ch.stages.map(st => {
           const cls = isCleared(st.id) ? "done" : (stageUnlocked({ ...st, chapter: ch }) ? "now" : "");
           return `<span class="dot ${cls}" title="${esc(st.name)}"></span>`; }).join("")}</div></div>`;

@@ -828,7 +828,8 @@
       else if (last) setTimeout(epi, 900);
     }
     const res = await Sheet.flush();
-    $("#r-send").textContent = !Sheet.enabled ? "（記録先の設定なし・この端末にのみ保存）" : res.sent ? `記録しました（${res.sent}件）` : res.pin ? rejectMsg(res.reason) : "記録を送信できませんでした。次回起動時に再送します";
+    $("#r-send").textContent = !Sheet.enabled ? "（記録先の設定なし・この端末にのみ保存）" : res.pin ? rejectMsg(res.reason) : res.sent && !res.pending ? `記録しました（${res.sent}件）` : (Store.syncState().code === "save-failed" ? "この端末に保存できていません。このタブを閉じる前に、通信できる場所で「再送」を押してください" : `送信待ち ${res.pending || 0}件。通信できたら自動で送ります`);
+    renderHomeQuiet();
     $("#r-resend").textContent = res.pin ? "ログインし直す" : "再送";
   }
 
@@ -850,8 +851,13 @@
     if (name.includes("@")) name = name.toLowerCase();
     if (!name) return; if (pin.length < 4) { $("#name-msg").textContent = "パスは4文字以上です"; return; }
     const btn = $("#name-go"); btn.disabled = true; $("#name-msg").textContent = "記録を確認しています…";
-    const res = await Sheet.restore(name, pin, Store.load().deviceId);
+    let res = await Sheet.restore(name, pin, Store.load().deviceId);
     btn.disabled = false;
+    if (res && res.needConfirm) { // 知らない名前：会社名と名前を見せて、確かめてから1度だけ登録（打ち間違いで別人が増えないように）
+      const ok = await confirmNew(name, res.storeName || "");
+      if (!ok) { $("#name-msg").textContent = "登録はしていません。名前を確かめて、もう一度入れてください"; return; }
+      btn.disabled = true; res = await Sheet.restore(name, pin, Store.load().deviceId, { register: true }); btn.disabled = false;
+    }
     const LOGIN_ERR = Object.assign({ pin: "パスが違います（忘れたときは管理者へ）", stopped: "このIDは今使えない設定になっています。管理者に確認してください", unknown: "このIDは登録されていません。管理者から受け取ったメールアドレスを入れてください" }, C.loginErrors || {});
     if (res.error && res.error !== "offline" && LOGIN_ERR[res.error]) { $("#name-msg").textContent = LOGIN_ERR[res.error]; return; }
     Store.setUser(name, pin); if (res.display) { const st = Store.load(); st.display = res.display; Store.save(); }
@@ -861,6 +867,15 @@
     $("#name-msg").textContent = "";
     window.Finance.renderTrack(); Sheet.flush().then(renderHomeQuiet);
   });
+  function confirmNew(name, store) {
+    return new Promise(done => {
+      const m = $("#name-msg");
+      m.innerHTML = `<span class="confirm-new">${store ? `<b>${esc(store)}</b> に、` : ""}<b>${esc(name)}</b> という名前で、新しく登録します。よろしいですか？（すでに使っている人は、名前の打ち間違いがないか確かめてください）<span class="confirm-btns"><button type="button" class="btn" id="cn-yes">この名前で登録する</button><button type="button" class="btn secondary" id="cn-no">入れ直す</button></span></span>`;
+      $("#cn-yes").addEventListener("click", () => { m.textContent = "登録しています…"; done(true); }, { once: true });
+      $("#cn-no").addEventListener("click", () => done(false), { once: true });
+      $("#cn-yes").focus();
+    });
+  }
   $("#who-change").addEventListener("click", () => { Store.logout(); $("#who-name").textContent = ""; $("#name-input").value = ""; $("#pin-input").value = ""; $("#name-msg").textContent = ""; show("name"); });
   document.querySelectorAll("[data-go=home]").forEach(b => b.addEventListener("click", () => renderHome()));
   $("#st-back").addEventListener("click", () => { // 苦手克服は章を持たないので、苦手の一覧へ戻る
@@ -870,7 +885,9 @@
     openChapter(current.chapter.id);
   });
   $("#r-resend").addEventListener("click", async () => { if (rejected) return relogin(); const r = await Sheet.flush(); if (r.pin) { $("#r-send").textContent = rejectMsg(r.reason); $("#r-resend").textContent = "ログインし直す"; return; } toast(r.sent ? `${r.sent}件を送信しました` : "送信できませんでした"); renderHomeQuiet(); });
-  function renderHomeQuiet() { const s = Store.load(); const n = $("#queue-note"); if (n) n.textContent = s.queue.length ? `未送信の記録 ${s.queue.length} 件` : ""; }
+  function renderHomeQuiet() { const n = $("#queue-note"); if (!n) return; const st = Store.syncState ? Store.syncState() : null; n.textContent = st ? st.label : ""; n.dataset.sync = st ? st.code : ""; }
+  // 送れていない記録・保存できていない記録があるまま閉じようとしたら、知らせる
+  window.addEventListener("beforeunload", e => { const st = Store.syncState && Store.syncState(); if (st && (st.code === "save-failed" || (st.code === "pending" && !navigator.onLine))) { e.preventDefault(); e.returnValue = ""; } });
 
   /* 1問を指定して開く（テストと管理者の確認用） */
   function showQuestion(id) {
@@ -891,7 +908,8 @@
   function lastScore(fid) {
     const recs = stagesFlat.filter(st => st.chapter.field === fid).map(st => Store.stage(st.id)).filter(Boolean);
     if (!recs.length) return null;
-    return recs.reduce((a, r) => a + (r.lastSure != null ? r.lastSure : r.bestSure != null ? r.bestSure : r.best || 0), 0) / recs.length;
+    const known = recs.filter(r => r.lastSure != null); // 直近の「自信あり」の根拠がない旧い記録は数えない（未記録）。0点は0点として数える
+    return known.length ? known.reduce((a, r) => a + r.lastSure, 0) / known.length : null;
   }
   function radar(fields) {
     const n = fields.length, cx = 160, cy = 150, R = 96;
@@ -947,7 +965,7 @@
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";
   const s = Store.load();
-  if (s.name && s.pin) {
+  if (s.name && s.pin && !window.KD_FORCE_LOGIN) { // KD_FORCE_LOGIN：別の会社のリンクで開いた（確かめるまで前の会社の画面を見せない）
     window.Finance.renderTrack();
     // 端末に残っているID・パスが今も通るかを確かめる（通らないまま解くと、記録が送れない）
     Sheet.restore(s.name, s.pin, s.deviceId).then(res => {

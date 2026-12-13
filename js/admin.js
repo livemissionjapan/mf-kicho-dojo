@@ -22,6 +22,27 @@
   let token = ""; try { token = sessionStorage.getItem(TKEY) || ""; } catch (e) { }
   let D = null, tab = "overview", person = null;
 
+  /* ---------- 画面の履歴（ブラウザ・スマホの「戻る」で、必ず1つ前に見ていた画面へ。2026-12-13 石島さん指示） ----------
+   * 進むたびに {tab, person, scr（"pass"＝パスワード変更）} を積む。アプリの画面から開いたときは、アプリの画面の上に積む。
+   * ログインしたらログイン画面の場所に中身を置く。ログイン中に戻るでログイン画面に当たったら、その先へ飛ばす。
+   * ログアウトするとデータを消すので、戻っても中は見えない（ログイン画面になる） */
+  const HURL = () => location.pathname + location.search + "#admin";
+  let scr = "", navN = 0;
+  const snapState = () => ({ adm: 1, tab, person, scr, n: navN });
+  const pushHere = () => { navN = ((history.state && history.state.n) || 0) + 1; try { history.pushState(snapState(), "", HURL()); } catch (e) { } };
+  const markHere = () => { if (history.state && history.state.n != null) navN = history.state.n; try { history.replaceState(snapState(), "", HURL()); } catch (e) { } };
+  function go(next) { if ("tab" in next) tab = next.tab; if ("person" in next) person = next.person; scr = ""; pushHere(); window.scrollTo({ top: 0 }); return D ? render() : load(); }
+  function openPass() { scr = "pass"; pushHere(); renderChangePass(false); }
+  window.addEventListener("popstate", e => {
+    const st = e.state; if (!st || !st.adm || location.hash !== "#admin") return;
+    const dir = (st.n || 0) < navN ? -1 : 1; navN = st.n || 0;
+    if (st.scr === "login") { if (token) { history.go(dir); return; } scr = "login"; return renderLogin(); }
+    if (!token) { scr = ""; return renderLogin(); }
+    tab = st.tab || "overview"; person = st.person || null; scr = st.scr || "";
+    if (scr === "pass") return renderChangePass(false);
+    scr = ""; D ? render() : load();
+  });
+
   async function api(op, payload) {
     if (!window.GAS_URL) return { error: "nourl" };
     try {
@@ -62,7 +83,7 @@
       $("#adm-msg").textContent = "確認しています…";
       const j = await api("login", { id: $("#adm-id").value.trim(), pass: $("#adm-pass").value });
       if (!j.ok) { $("#adm-msg").textContent = err(j); return; }
-      setToken(j.token);
+      setToken(j.token); tab = "overview"; person = null; scr = ""; markHere();
       if (j.mustChange) renderChangePass(true); else load();
     };
   }
@@ -77,17 +98,19 @@
         <div class="adm-msg" id="cp-msg"></div>
         <button class="btn block" type="submit">変更する</button>
       </form>${first ? "" : '<button class="btn secondary" id="cp-cancel" type="button">やめる</button>'}</div>`;
-    if (!first) $("#cp-cancel").onclick = () => render();
+    if (!first) $("#cp-cancel").onclick = () => { if (history.state && history.state.scr === "pass") history.back(); else { scr = ""; markHere(); render(); } };
     $("#adm-cp").onsubmit = async e => {
       e.preventDefault();
       if ($("#cp-new").value !== $("#cp-new2").value) { $("#cp-msg").textContent = "新しいパスワードが一致しません"; return; }
       const j = await api("changePass", { oldPass: $("#cp-old").value, newPass: $("#cp-new").value });
       if (!j.ok) { $("#cp-msg").textContent = err(j); return; }
-      toast("パスワードを変更しました"); load();
+      toast("パスワードを変更しました");
+      if (!first && history.state && history.state.scr === "pass") history.back(); else load();
     };
   }
   async function logout() { await api("logout"); setToken(""); D = null; renderLogin("ログアウトしました"); }
-  function leave() { if (location.hash === "#admin") history.replaceState(null, "", location.pathname + location.search); const s = window.Store && Store.load(); if (s && s.name && s.pin) window.Finance.renderTrack(); else { document.querySelectorAll(".view").forEach(v => v.classList.remove("active")); $("#name").classList.add("active"); $("#crumb").style.display = "none"; } }
+  /* アプリへ：管理画面の上に積む（戻るで管理画面へ） */
+  function leave() { if (location.hash === "#admin") { try { history.pushState(null, "", location.pathname + location.search); } catch (e) { } } const s = window.Store && Store.load(); if (s && s.name && s.pin) window.Finance.renderTrack(); else { document.querySelectorAll(".view").forEach(v => v.classList.remove("active")); $("#name").classList.add("active"); $("#crumb").style.display = "none"; } }
 
   /* ---------- データの集計 ---------- */
   async function load() {
@@ -273,7 +296,7 @@
       <div class="adm-tabs" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" data-tab="${k}">${v}</button>`).join("")}</div>
       <div id="adm-body"></div>`;
     $("#adm-reload").onclick = load; $("#adm-out").onclick = logout; $("#adm-leave").onclick = leave;
-    box().querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; person = null; render(); });
+    box().querySelectorAll("[data-tab]").forEach(b => b.onclick = () => go({ tab: b.dataset.tab, person: null }));
     const body = $("#adm-body");
     ({ overview: renderOverview, people: renderPeople, stages: renderStages, staff: renderStaff, settings: renderSettings, kirimori: renderKirimori })[tab](body);
   }
@@ -312,7 +335,7 @@
       </div>
       ${teamMarks()}
       <div class="card"><h2>独り立ち（卒業試験 合格）</h2>${grads.length ? grads.map(p => `<span class="badge gold">${esc(p.label)} ${pct(p.exam.best)}</span>`).join(" ") : '<p class="muted">まだいません</p>'}</div>`;
-    host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => { tab = "people"; person = b.dataset.person; render(); });
+    host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => go({ tab: "people", person: b.dataset.person }));
   }
 
   /* 分野ごとの点数（100点満点）：その分野で挑戦したステージの最高正答率の平均。まだ無ければ実力診断の正答率 */
@@ -350,7 +373,7 @@
         <td>${p.exam ? (p.exam.cleared ? '<span class="badge gold">合格</span>' : pct(p.exam.best)) : "—"}</td>
         <td>${mins(p.seconds)}</td><td class="${p.last && Date.now() - new Date(p.last) > 14 * 864e5 ? "stale" : ""}">${ago(p.last)}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">まだ受講者がいません</td></tr>`}
       </tbody></table></div></div>` + scoreTables();
-    host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => { person = b.dataset.person; render(); });
+    host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => go({ person: b.dataset.person }));
   }
   function renderPerson(host, p) {
     if (!p) { person = null; return renderPeople(host); }
@@ -375,7 +398,7 @@
       <div class="card"><h2>最近の挑戦</h2><div class="adm-table"><table><thead><tr><th>日時</th><th>ステージ</th><th>結果</th><th>時間</th></tr></thead><tbody>
         ${p.logs.slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(l => `<tr><td>${esc(l.at.slice(0, 16).replace("T", " "))}</td><td><button type="button" class="link adm-qlink" data-adm-log="${p.logs.indexOf(l)}" data-adm-p="${esc(p.name)}">${esc(logLabel(l))}</button></td><td><span class="badge ${l.cleared ? "ok" : tone(l.rate)}">${l.correct}/${l.total}${l.cleared ? " クリア" : ""}</span></td><td>${mins(l.seconds)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">まだありません</td></tr>'}
       </tbody></table></div></div>`;
-    $("#pp-back").onclick = () => { person = null; render(); };
+    $("#pp-back").onclick = () => go({ person: null });
   }
 
   /* ステージ */
@@ -460,7 +483,7 @@
       <p class="muted">追加した人・再設定した人は、初回ログインで自分のパスワードに変えるまで中を見られません。</p><div class="adm-msg" id="ad-msg"></div></div>
       <div class="card"><h2>元データ</h2><p class="muted">進捗はスプレッドシートの「進捗ログ」が正本です。${D.sheetUrl ? `<a class="btn secondary" style="margin-top:6px" href="${esc(D.sheetUrl)}" target="_blank" rel="noopener">スプレッドシートを開く</a>` : ""}</p></div>`;
     $("#st-self").onchange = async e => { const j = await api("setSetting", { selfRegister: e.target.checked }); if (!j.ok) { toast(err(j)); e.target.checked = !e.target.checked; return; } D.settings = j.settings; toast(j.settings.selfRegister ? "自分で登録できるようにしました" : "管理者が追加した人だけにしました"); };
-    $("#ad-mine").onclick = () => renderChangePass(false);
+    $("#ad-mine").onclick = openPass;
     $("#ad-add").onsubmit = async e => { e.preventDefault(); const j = await api("adminAdd", { id: $("#ad-id").value.trim(), pass: $("#ad-pass").value }); if (!j.ok) { $("#ad-msg").textContent = err(j); return; } toast("管理者を追加しました"); await load(); tab = "settings"; render(); };
     host.querySelectorAll("[data-ad]").forEach(b => b.onclick = async () => {
       const id = b.dataset.id; let j;
@@ -471,7 +494,12 @@
   }
 
   /* ---------- 入口 ---------- */
-  function open() { if (location.hash !== "#admin") history.replaceState(null, "", "#admin"); token ? (D ? render() : load()) : renderLogin(); }
+  function open() {
+    scr = token ? "" : "login";
+    if (location.hash !== "#admin") pushHere(); // アプリの画面の上に積む（戻るでアプリの画面へ）
+    else markHere();
+    token ? (D ? render() : load()) : renderLogin();
+  }
   window.Admin = { open, _logic: { build, marksOf, sureOf, setData: d => { D = d; }, ago, markList, qById, wrongFields, testRows, stageHtml, qHtml, attemptHtml, answerText } };
   const fb = $("#admin-open"); if (fb) fb.addEventListener("click", open);
   window.addEventListener("hashchange", () => { if (location.hash === "#admin") open(); });

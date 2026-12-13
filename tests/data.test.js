@@ -129,3 +129,14 @@ test("キリモリ：どの章にも理解度チェックがある（店長編�
   const ins = D.chapters.filter(ch => ch.track === "inshoku");
   bad(ins.filter(ch => !ch.check).map(ch => `${ch.id} ${ch.name}`), "理解度チェックのない章");
 });
+
+test("キリモリ：レジ締めの手順の順番を問う問題がない（手順は会社ごとにちがう。2026-12-13 石島さん）", () => {
+  const ins = new Set(D.chapters.filter(ch => ch.track === "inshoku").flatMap(ch => ch.stages.map(s => s.id).concat(ch.check ? [ch.check.id] : [])));
+  bad(Q.filter(q => ins.has(q.stage) && q.type === "order" && /レジ締め|レジを締め/.test(q.stem + (q.items || []).join(""))).map(q => `${q.id} ${q.stem}`), "レジ締めの手順を並べさせる問題");
+});
+
+test("キリモリ：玉ねぎの皮を「むく」話がない（玉ねぎは茶色い皮をはがすもの。むきすぎの例はじゃがいも等にする。2026-12-13 石島さん）", () => {
+  const all = JSON.stringify(Q.filter(q => /^qh|^qr|^qm|^qk/.test(q.id) || /^h|^r/.test(q.stage))) + JSON.stringify(D.chapters.filter(ch => ch.track === "inshoku")) + require("fs").readFileSync(require("path").join(__dirname, "..", "data", "inshoku-story.js"), "utf8");
+  const hits = (all.match(/[^"。]*玉ねぎ[^"。]*(むき|剥き|むい)[^"。]*/g) || []);
+  bad(hits, "玉ねぎの皮をむく表現");
+});

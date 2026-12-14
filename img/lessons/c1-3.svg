@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 232" width="840" height="232" font-family="Hiragino Sans, Yu Gothic, sans-serif" text-anchor="middle">
-<title>家賃の振り込み</title><rect width="840" height="232" rx="20" fill="#f6e8cd"/>
+<title>現金払いを預金払いで登録</title><rect width="840" height="232" rx="20" fill="#f6e8cd"/>
 <rect x="20" y="18" width="88" height="50" rx="25" fill="#f6bf54"/><text x="64" y="53" fill="#172d4a" font-size="26" font-weight="bold">図例</text>
-<text x="132" y="54" text-anchor="start" font-size="30" font-weight="bold" fill="#172d4a">家賃の振り込み</text>
+<text x="132" y="54" text-anchor="start" font-size="30" font-weight="bold" fill="#172d4a">現金払いを預金払いで登録</text>
 <rect x="18" y="86" width="252" height="127" rx="15" fill="#fff"/>
-<text x="144" y="131" font-size="25" fill="#47597a">借方・地代家賃</text>
-<text x="144" y="182" font-size="31" font-weight="bold" fill="#142b50">8万円</text>
+<text x="144" y="131" font-size="25" fill="#47597a">借方の費用</text>
+<text x="144" y="182" font-size="31" font-weight="bold" fill="#142b50">変更なし</text>
 <rect x="294" y="86" width="252" height="127" rx="15" fill="#fff"/>
-<text x="420" y="131" font-size="25" fill="#47597a">貸方・普通預金</text>
-<text x="420" y="182" font-size="31" font-weight="bold" fill="#142b50">8万円</text>
+<text x="420" y="131" font-size="25" fill="#47597a">預金を戻す</text>
+<text x="420" y="182" font-size="31" font-weight="bold" fill="#142b50">借方に預金</text>
 <rect x="570" y="86" width="252" height="127" rx="15" fill="#163054"/>
-<text x="696" y="131" font-size="25" fill="#ffdb88">左右の差</text>
-<text x="696" y="182" font-size="31" font-weight="bold" fill="#fff">0円</text>
+<text x="696" y="131" font-size="25" fill="#ffdb88">現金を減らす</text>
+<text x="696" y="182" font-size="31" font-weight="bold" fill="#fff">貸方に現金</text>
 <path d="M278 141l9 9-9 9m276-18 9 9-9 9" stroke="#8e6412" stroke-width="5" stroke-linejoin="round" fill="none"/></svg>

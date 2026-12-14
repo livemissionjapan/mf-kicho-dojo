@@ -632,7 +632,7 @@
     box.insertAdjacentHTML("beforeend", q.phase ? LP.panel(q) : pic(q.newScene || q.img || q.id, "scene"));
     if (q.talk && q.talk.length) box.insertAdjacentHTML("beforeend", talkHtml(q.talk, anyStory()));
     if (q.situation) box.appendChild(el("div", "situation", esc(q.situation)));
-    box.appendChild(el("div", "stem", esc(q.stem)));
+    box.appendChild(el("div", "stem", esc(q.ask || q.stem)));
     $("#q-fb").innerHTML = ""; $("#q-fb").className = "";
     $("#q-next").style.display = "none";
     if (q.phase && (q.phase!=="C" || current.kind==="review")) box.insertAdjacentHTML("beforeend",LP.hint(q));

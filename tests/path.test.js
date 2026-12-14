@@ -20,7 +20,7 @@ test("75ステージ、各20問、コースごとの配分・ID・選択肢・�
       assert.ok(q.stem&&q.hint&&q.explanation&&q.field,q.id);
       assert.ok(!/NaN|Infinity|undefined|\[object/.test(JSON.stringify(q)),q.id);
       assert.equal(q.answer,0);assert.ok(q.choices.length>=2 && q.choices.length<=4,q.id);
-      if(q.phase==="A")assert.equal(q.choices.length,2,q.id);
+      if (/^(?:c[0-4]-|[kz])/.test(st.unit.key) && q.phase==="A") assert.ok(q.choices.length>=3,q.id);
       assert.ok(q.choices.every(v=>typeof v==="string"&&v.trim()),q.id);
       assert.equal(new Set(q.choices.map(v=>v.replace(/\s/g,""))).size,q.choices.length,q.id);
     }
@@ -53,4 +53,19 @@ test("章の割り当てと旧URL。確認だけの旧記録で進めない",()=
   assert.ok(d.C.chapters.every(P.complete));
   assert.equal(P.nextUnit(list[0]),undefined);
   assert.equal(Q.find(q=>q.id==="u-c8-3-C-5").choices[0],"100万円減る");
+});
+
+test("入力実務の第0章は全80問に照合資料があり、帳簿の二重計上から段階的に扱う",()=>{
+  const rows=Q.filter(q=>P.stages[q.stage].chapter.id==="c0");
+  assert.equal(rows.length,80);
+  for (const q of rows) {
+    assert.ok(q.docs.length>=2 && q.ask && q.choices.length===3,q.id);
+    assert.ok(q.docs.every(([key,value])=>key && value && q.stem.includes(value)),q.id);
+    assert.ok(!q.choices.some(v=>/^(増える|減る|変わらない)$/.test(v)),q.id);
+  }
+  assert.equal(rows[0].choices[0],"普通預金／売掛金");
+  assert.equal(rows[5].choices[0],"88,000円");
+  assert.equal(rows[10].choices[0],"売上／売掛金 44,000円");
+  assert.equal(rows[11].choices[0],"22,000円");
+  for (const u of d.chapters.flatMap(P.units)) assert.ok(u.art.items.every(x=>x.length===2));
 });

@@ -19,6 +19,9 @@ test("20問を順に進む。途中再開・飛び越し防止・再挑戦・章
  const result=async()=>p.waitForSelector("#result.active");
  await enter();
  assert.equal(await current(),"u-c0-1-A-1");
+ assert.equal(await p.locator("#q-body .lp-evidence dt").count(),3);
+ assert.equal(await p.locator("#q-body [data-idx]").count(),3);
+ assert.match(await p.innerText("#q-body .stem"),/登録する仕訳/);
  await solve(6);assert.equal(await current(),"u-c0-1-B-2");
  await p.reload();await enter();assert.equal(await current(),"u-c0-1-B-2");
  await p.evaluate(()=>KichoDojo.startStage("u-c8-3-C"));

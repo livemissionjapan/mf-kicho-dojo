@@ -20,7 +20,7 @@ window.LearningPath = (function (W) {
     if(key==="k2-1" && slot===0)return "path-shikin";
     if(key==="z1-1" && slot===0)return "path-zaimu";
     if(key==="c8-3")return ["qr5-1-f","qm1-check-e","qr5-1-g","qm2-1-b","path-bridge"][slot];
-    if(key==="c0-1")return ["path-cash","qh2-3-c","qh2-3-b","qh2-3-a","path-keiri"][slot];
+    if(key==="c0-1")return ["path-keiri","qh2-3-c","qh2-3-b","path-cash","qh2-3-a"][slot];
     if(key==="c2-3")return ["path-ticket","qm2-3-a","qr7-1-e","qh6-1-d","path-keiri"][slot];
     const at=(slot+phase)%5;
     return at===0 ? art.image : art.pool[(number+phase+at)%art.pool.length];
@@ -42,10 +42,10 @@ window.LearningPath = (function (W) {
         routes[id] = route;
         route.push(unit);
         stages[id] = {id,unit,name:title,chapter:ch,field,pass:0.8,img:art.image};
-        rows.forEach(({stem,choices,why,hint},i) => {
+        rows.forEach(({stem,choices,why,hint,docs,ask},i) => {
           const block = Math.floor(i/5), slot = i%5, phase = ids[block];
           questions.push({id:id+"-"+phase+"-"+(slot+1),stage:id,slot,phase,type:"mc",field,
-            stem,choices,answer:0,img:illustration(unit,block,slot),hint,explanation:why,
+            stem,docs,ask,choices,answer:0,img:illustration(unit,block,slot),hint,explanation:why,
             source:info(ch).name+" ／ "+title});
         });
         return unit;
@@ -162,10 +162,14 @@ window.LearningPath = (function (W) {
   function lesson(run) {
     const u=run.stage.unit;
     if(run.qs[run.i].phase==="C") return "";
-    return `<details class="card lp-guide" ${run.i===0?"open":""}><summary>ミナの例題と考え方</summary>
+    return `<details class="card lp-guide" ${run.i===0 && !run.qs[0].docs?"open":""}><summary>ミナの例題と考え方</summary>
       <p>${esc(u.lesson)}</p>${example(u)}</details>`;
   }
   function panel(q) {
+    if(q.docs) {
+      const rows=q.docs.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join("");
+      return `<div class="lp-evidence"><div class="lp-record"><img src="img/${q.img}.jpg" alt=""><b>入力資料</b></div><dl>${rows}</dl></div>`;
+    }
     const amounts = [...new Set(q.stem.match(/[＋−+-]?[0-9０-９]+(?:[.,][0-9]+)*(?:万円|千円|円|月末|月|日|％|%|個|人|年|か月|時間|枚|袋|食|本|回)/g)||[])];
     const nums=amounts.length<=6 ? amounts : [];
     const labels=nums.map(a=>`<b>${esc(a)}</b>`).join("");

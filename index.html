@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=20261214b">
+<link rel="stylesheet" href="css/path.css?v=20261214-3">
 </head>
 <body>
 <div class="app">
@@ -46,20 +47,20 @@
     <p class="muted">上から大事な順です。まずは①記帳・決算で「日々の仕訳を正しく」。次に②キリモリで「お店の数字の意味を読む」、③資金繰りで「お金がいつ入り、いつ出るかを先まで読む」、④財務で「決算書の数字を読んで会社の状態を知る」。どの道にも、問題と実力診断があります。</p>
     <div class="tracks">
       <button class="track-card" id="go-keiri" type="button">
-        <img src="img/t-keiri.jpg" alt="" onerror="this.classList.add('noimg')">
-        <span class="track-tx"><span class="track-tag">① 記帳・決算</span><b>記帳・決算を学ぶ</b><span class="muted">簿記の土台から決算整理・飲食店の記帳まで11の章。好きな章から始められる（実力診断は受けなくてもよい）</span><span class="track-go">記帳・決算の道へ →</span></span>
+        <img src="img/path-keiri.jpg" alt="" onerror="this.classList.add('noimg')">
+        <span class="track-tx"><span class="track-tag">① 記帳・決算</span><b>記帳・決算を学ぶ</b><span class="muted">48ステージ・960問。証憑と仕訳の照合から、訂正入力、決算整理、月次報告まで練習します。</span><span class="track-go">記帳・決算の道へ →</span></span>
       </button>
       <button class="track-card inshoku" id="go-inshoku" type="button">
         <img src="img/t-inshoku.jpg" alt="" onerror="this.classList.add('noimg')">
         <span class="track-tx"><span class="track-tag">② キリモリ（飲食店の数字）</span><b>キリモリを学ぶ</b><span class="muted">お客さんに販売している「キリモリ」と同じ問題。客数×客単価・原価率・人件費・FL・損益分岐点・資金繰り・月次報告。飲食店の数字が何を意味しているかを読み取れるようになる</span><span class="track-go">キリモリの道へ →</span></span>
       </button>
       <button class="track-card shikin" id="go-shikin" type="button">
-        <img src="img/t-shikin.jpg" alt="" onerror="this.classList.add('noimg')">
-        <span class="track-tx"><span class="track-tag">③ 資金繰り</span><b>資金繰りを学ぶ</b><span class="muted">資金繰り表の形・区分・入金と支払のずれ・作り方・借入と返済・運転資金。お金がいつ入り、いつ出るかを先まで読めるようになる</span><span class="track-go">資金繰りの道へ →</span></span>
+        <img src="img/path-shikin.jpg" alt="" onerror="this.classList.add('noimg')">
+        <span class="track-tx"><span class="track-tag">③ 資金繰り</span><b>資金繰りを学ぶ</b><span class="muted">15ステージ・300問。入出金の日付を追い、いつ、いくら足りなくなるかを読み取ります。</span><span class="track-go">資金繰りの道へ →</span></span>
       </button>
       <button class="track-card zaimu" id="go-zaimu" type="button">
-        <img src="img/t-zaimu.jpg" alt="" onerror="this.classList.add('noimg')">
-        <span class="track-tx"><span class="track-tag">④ 財務</span><b>財務を学ぶ</b><span class="muted">視点・思考回路・知識カードで、数字を経営にどう使うかを学ぶ</span><span class="track-go">財務の道へ →</span></span>
+        <img src="img/path-zaimu.jpg" alt="" onerror="this.classList.add('noimg')">
+        <span class="track-tx"><span class="track-tag">④ 財務</span><b>財務を学ぶ</b><span class="muted">12ステージ・240問。比率の計算から、会社の変化を読み取り、経営者に伝えるところまで学びます。</span><span class="track-go">財務の道へ →</span></span>
       </button>
     </div>
   </section>
@@ -77,10 +78,11 @@
       <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="42"/><circle class="bar" id="ring-bar" cx="50" cy="50" r="42"/><text id="ring-text" x="50" y="57" text-anchor="middle">0%</text></svg>
       <div><h1 style="margin:0" id="home-title">ワールドマップ</h1><div class="muted" id="home-intro"></div><div class="muted" id="home-sub"></div><div class="muted" id="hard-note"></div><div class="muted" id="queue-note"></div></div>
     </div>
+    <div class="card" id="lp-home" hidden></div>
     <div class="card" id="diag-card"></div>
     <div class="map" id="map"></div>
     <div class="card" id="exam-card"></div>
-    <p class="muted">● クリア済み　◎ 挑戦できる　○ まだ開いていない。章はどこからでも入れます</p>
+    <p id="map-note" class="muted">● クリア済み　◎ 挑戦できる　○ まだ開いていない。章はどこからでも入れます</p>
   </section>
 
   <!-- むずかしかった問題 -->
@@ -93,8 +95,9 @@
       <div id="ch-pic"></div>
       <div><h1 id="ch-title"></h1><div class="muted" id="ch-sub"></div><p id="ch-goal"></p><div id="ch-diag"></div></div>
     </div>
-    <h3>ステージ</h3>
-    <div class="stages" id="stages"></div>
+    <div id="lp-units" hidden></div>
+    <details id="classic"><summary id="classic-label">発展問題</summary>
+    <div class="stages" id="stages"></div></details>
   </section>
 
   <!-- ステージ -->
@@ -134,7 +137,7 @@
   <!-- 管理者ページ（js/admin.js） -->
   <section id="admin" class="view"><div id="admin-box"></div></section>
 
-  <footer><span id="ver"></span>　問題の数字は 2026年10月時点の制度にもとづく　<button class="foot-admin" id="admin-open" type="button">🔒 管理者</button></footer>
+  <footer><span id="ver"></span>　制度・税率は各設問の前提を参照　<button class="foot-admin" id="admin-open" type="button">🔒 管理者</button></footer>
 </div>
 <div class="toast" id="toast"></div>
 <dialog id="lens-dialog"><div id="lens-body"></div><button class="btn secondary" type="button" onclick="this.closest('dialog').close()">閉じる</button></dialog>
@@ -147,7 +150,7 @@
 <script src="data/questions-add-2.js"></script>
 <script src="data/questions-add-3.js"></script>
 <script src="data/questions-add-4.js"></script>
-<script src="data/questions-add-5.js"></script>
+<script src="data/questions-add-5.js?v=20261214-3"></script>
 <script src="data/questions-add-6.js"></script>
 <script src="data/questions-add-7.js"></script>
 <script src="data/questions-add-8.js"></script>
@@ -171,7 +174,14 @@
 <script src="js/sheet.js"></script>
 <script src="data/finance.js"></script>
 <script src="js/finance.js?v=20261120"></script>
-<script src="js/app.js?v=20261214b"></script>
-<script src="js/admin.js?v=20261214"></script>
+<script src="data/path-intro.js?v=20261214-3"></script>
+<script src="data/path-advanced.js?v=20261214-3"></script>
+<script src="data/path-money.js?v=20261214-3"></script>
+<script src="data/path-map.js?v=20261214-3"></script>
+<script src="data/path-art.js?v=20261214-3"></script>
+<script src="js/path.js?v=20261214-3"></script>
+<script src="js/app.js?v=20261215"></script>
+
+<script src="js/admin.js?v=20261214-3"></script>
 </body>
 </html>

@@ -70,7 +70,7 @@ test("どの画面幅でも崩れない", { timeout: 600000 }, async t => {
       const problems = [];
       const check = async label => {
         await page.waitForTimeout(350);
-        await page.evaluate(() => Promise.all([...document.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 1500); }))));
+        await page.evaluate(() => Promise.all([...document.images].filter(i => !i.complete && (i.loading !== "lazy" || i.getClientRects().length && i.getBoundingClientRect().top < innerHeight)).map(i => new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 1500); }))));
         for (const p of await page.evaluate(inspect, vp.mobile)) problems.push(`[${label}] ${p}`);
       };
 
@@ -166,6 +166,7 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   await page.waitForSelector("#track.active");
   await page.click("#go-keiri"); await page.waitForSelector("#home.active");
   await page.click("#map .world"); await page.waitForSelector("#chapter.active");
+  if (!await page.locator("#classic").evaluate(d => d.open)) await page.click("#classic-label");
   await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
   await answer(); await page.click("#q-next");
   assert.equal(await page.evaluate(() => window.KichoDojo.current.i), 1, "2問目に進んでいる");
@@ -183,6 +184,7 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   await fwd(); assert.equal(await view(), "chapter");
 
   // 画面の「← 戻る」のあとの戻るも、1つ前の画面（同じ画面が2重に積まれない）
+  if (!await page.locator("#classic").evaluate(d => d.open)) await page.click("#classic-label");
   await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
   await page.click("#st-back"); await page.waitForSelector("#chapter.active"); await page.waitForTimeout(250);
   await back(); assert.equal(await view(), "home");
@@ -192,6 +194,7 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   await back(); assert.equal(await view(), "chapter");
 
   // 結果のあとの戻るは、章へ（終わった問題には戻らない）
+  if (!await page.locator("#classic").evaluate(d => d.open)) await page.click("#classic-label");
   await page.click("#stages .stage:not(.locked)"); await page.waitForSelector("#stage.active");
   await page.evaluate(() => { const c = window.KichoDojo.current; c.i = c.qs.length - 1; c.answered = true; document.querySelector("#q-next").style.display = ""; document.querySelector("#q-next").click(); });
   await page.waitForSelector("#result.active");

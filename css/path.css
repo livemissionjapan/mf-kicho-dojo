@@ -1,0 +1,79 @@
+#lp-home{border-top:5px solid #edaf40}
+#lp-home .btn{margin-top:8px}
+.lp-overline{color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.035em}
+.lp-caption{display:flex;align-items:center;gap:14px}
+.lp-caption img{width:32%;max-width:152px;border-radius:10px;aspect-ratio:3/2;object-fit:cover}
+.lp-caption h2{margin:3px 0;line-height:1.45}
+.lp-unit p,.lp-guide p{line-height:1.8;margin:10px 0}
+.lp-unit summary,.lp-hint summary,.lp-guide summary,#classic summary{min-height:38px;padding:7px 0;color:var(--accent);cursor:pointer;font-weight:700}
+.lp-guide,.lp-hint{margin:10px 0}
+.lp-chart{display:block;width:100%;height:auto;margin:10px auto;border-radius:10px}
+.lp-scene{display:grid;grid-template-columns:44% 1fr;align-items:center;background:#132846;color:#fff;border-radius:14px;overflow:hidden;margin:12px 0}
+.lp-scene img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}
+.lp-scene>div{padding:12px 16px;overflow-wrap:anywhere}
+.lp-scene span{color:#fbd178;font-size:13px;letter-spacing:.06em}
+.lp-nums{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+.lp-nums b{background:#fdf3da;color:#172c4d;padding:2px 7px;border-radius:6px;font-size:15px;font-variant-numeric:tabular-nums}
+.lp-explain{display:flex;gap:12px;margin:12px 0;align-items:flex-start}
+.lp-explain img{width:58px;height:58px;border-radius:50%;object-fit:cover}
+.lp-explain b{font-size:18px}
+#q-fb .lp-guide summary{color:inherit}
+#classic{margin:20px 0}
+#classic .stages{margin:12px 0}
+#lp-home[hidden],#lp-units[hidden]{display:none}
+@media(max-width:520px){
+ .lp-scene{grid-template-columns:1fr}
+ .lp-scene img{width:100%;aspect-ratio:3/2}
+ .lp-scene>div{padding:9px 13px 12px}
+ .lp-nums b{font-size:14px}
+ .lp-scene span{font-size:12px}
+ .lp-explain img{width:42px;height:42px}
+ .lp-unit{padding:13px}
+ .lp-caption{gap:10px}
+ .lp-caption h2{font-size:16px}
+ .lp-chart{width:100%}
+}
+.lp-phone{display:none}
+.lp-scene img,.lp-caption img{object-fit:contain}
+@media(max-width:600px){
+  .lp-chart{display:none}
+  .lp-phone{display:block;margin:12px 0;padding:12px;background:#f6e8cd;border-radius:12px;font-size:14px;color:#172d4a}
+  .lp-phone>div{display:flex;justify-content:space-between;align-items:center;gap:8px;background:white;margin-top:6px;padding:7px 9px;border-radius:6px}
+  .lp-phone>div:last-child{background:#163054;color:#fff}
+  .lp-phone strong{text-align:right}
+}
+
+#q-fb{scroll-margin-top:68px}
+.lp-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
+.lp-steps span{text-align:center;padding-bottom:3px;border-bottom:3px solid #ced5dd;font-size:14px}
+.lp-steps .past{color:#126449;border-color:#4e9b83}
+.lp-steps [aria-current]{color:#18385c;border-color:#c8891e;font-weight:700}
+.lp-world{font:inherit;text-align:left;color:inherit;width:100%}
+.lp-world .ttl,.lp-world .sub,.lp-world .lp-count{display:block}
+.lp-world .lp-count{font-size:13px;margin-top:6px}
+.lp-world.is-next,.lp-unit.is-next{box-shadow:inset 0 0 0 2px #c98b21}
+.lp-unit .btn,#lp-home .btn{margin:12px 0 6px}
+#classic summary{font-size:14px;color:var(--muted)}
+#classic summary[hidden]{display:none}
+#r-next{white-space:normal;overflow-wrap:anywhere}
+.lp-scene.art-only{display:block;background:transparent}
+.lp-scene.art-only img{max-width:440px;margin:auto;border-radius:12px}
+#r-big.lp-score{font-size:clamp(23px,7.5vw,34px);margin:12px auto}
+.lp-nums{margin-top:4px}
+@media(max-width:520px){.lp-scene>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 12px}.lp-nums{margin-top:0}}
+.lp-evidence{display:grid;grid-template-columns:34% minmax(0,1fr);border-radius:12px;overflow:hidden;border:1px solid #d6dfeb;margin:12px 0;background:#f7f9fc}
+.lp-record{display:grid;align-content:center;background:#18385c;color:#fff;text-align:center;font-size:14px}
+.lp-record img{width:100%;display:block}
+.lp-record b{padding:7px}
+.lp-evidence dl{margin:0;padding:2px 14px;font-size:15px;line-height:1.55}
+.lp-evidence dl div{padding:8px 0}
+.lp-evidence dl div+div{border-top:1px solid #d6dfeb}
+.lp-evidence dt{font-size:13px;font-weight:700;color:#325982}
+.lp-evidence dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .lp-evidence{display:block}
+  .lp-record{display:flex;align-items:center;gap:6px}
+  .lp-record img{width:100px}
+  .lp-evidence dl{padding:2px 12px}
+  .lp-evidence dl div{padding:6px 0}
+}

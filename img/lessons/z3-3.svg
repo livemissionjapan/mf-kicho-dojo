@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 232" width="840" height="232" font-family="Hiragino Sans, Yu Gothic, sans-serif" text-anchor="middle">
+<title>在庫日数の比較</title><rect width="840" height="232" rx="20" fill="#f6e8cd"/>
+<rect x="20" y="18" width="88" height="50" rx="25" fill="#f6bf54"/><text x="64" y="53" fill="#172d4a" font-size="26" font-weight="bold">図例</text>
+<text x="132" y="54" text-anchor="start" font-size="30" font-weight="bold" fill="#172d4a">在庫日数の比較</text>
+<rect x="18" y="86" width="252" height="127" rx="15" fill="#fff"/>
+<text x="144" y="131" font-size="25" fill="#47597a">変更前</text>
+<text x="144" y="182" font-size="31" font-weight="bold" fill="#142b50">30日</text>
+<rect x="294" y="86" width="252" height="127" rx="15" fill="#fff"/>
+<text x="420" y="131" font-size="25" fill="#47597a">変更後</text>
+<text x="420" y="182" font-size="31" font-weight="bold" fill="#142b50">22日</text>
+<rect x="570" y="86" width="252" height="127" rx="15" fill="#163054"/>
+<text x="696" y="131" font-size="25" fill="#ffdb88">短くなった期間</text>
+<text x="696" y="182" font-size="31" font-weight="bold" fill="#fff">8日</text>
+<path d="M278 141l9 9-9 9m276-18 9 9-9 9" stroke="#8e6412" stroke-width="5" stroke-linejoin="round" fill="none"/></svg>

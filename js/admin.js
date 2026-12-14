@@ -14,17 +14,17 @@
   const TRACKS = [{ id: "keiri", name: "記帳・決算の道", chapters: C.chapters }];
   if (I && I.chapters) TRACKS.push({ id: "inshoku", name: I.name || "キリモリ", chapters: I.chapters });
   [window.SHIKIN, window.ZAIMU].forEach(x => { if (x && x.chapters && x.chapters.length) TRACKS.push({ id: x.track, name: x.name, chapters: x.chapters }); });
-  // 元の章構成やログは変更せず、確認問題だけを集計の対象に加える。
+  // 元の章構成やログは変更せず、20問を終えた時点で確認の成績を集計する。
   TRACKS.forEach(t => {
     const path = t.chapters.filter(ch => window.LearningPath.units(ch).length).map(ch => ({
-      ...ch, name: "ステップ学習・" + ch.name, no: "新" + ch.no,
-      stages: window.LearningPath.units(ch).map(u => window.LearningPath.stages[u.id+"-C"])
+      ...ch, name: window.LearningPath.info(ch).name, no: ch.no,
+      stages: window.LearningPath.units(ch).map(u => window.LearningPath.stages[u.id])
     }));
-    t.chapters = t.chapters.concat(path);
+    if(path.length) t.chapters = path.concat(t.chapters.map(ch=>({...ch,no:"旧"+ch.no})));
   });
   const stageInfo = {};
   TRACKS.forEach(t => t.chapters.forEach(ch => { if (ch.check) stageInfo[ch.check.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no} ${ch.check.name}`, check: true }; }));
-  TRACKS.forEach(t => t.chapters.forEach(ch => ch.stages.forEach((st, i) => { stageInfo[st.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no}-${i + 1} ${st.name}` }; })));
+  TRACKS.forEach(t => t.chapters.forEach(ch => ch.stages.forEach((st, i) => { stageInfo[st.id] = { track: t.id, chapter: ch, field:st.field || ch.field, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no}-${i + 1} ${st.name}` }; })));
   const trackStages = tid => {
     const chapters = TRACKS.find(t=>t.id===tid).chapters;
     const standard = chapters.filter(ch=>ch.stages[0]?.unit);
@@ -198,7 +198,10 @@
     return q.choices && typeof raw === "number" ? String(q.choices[raw]) : String(raw);
   }
   const rightText = q => answerText(q, q.type === "order" ? (q.items || []).map((_, i) => i) : q.answer);
-  function ansOf(l) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } return (f && f._ans) || {}; }
+  function logFields(l) {
+    try { return JSON.parse(l?.fields || "{}") || {}; } catch { return {}; }
+  }
+  function ansOf(l) { return logFields(l)._ans || {}; }
   const fieldFull = id => { const f = C.fields.find(x => x.id === id) || [I, window.SHIKIN, window.ZAIMU].filter(Boolean).flatMap(x => x.fields || []).find(x => x.id === id); return f ? f.name : id; };
   const logLabel = l => l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : l.stage === "review" ? (l.stageName || "苦手克服（解き直し）") : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName);
   const qBtn = (id, q, p) => `<button type="button" class="link adm-qlink" data-adm-q="${esc(id)}"${p ? ` data-adm-p="${esc(p.name)}"` : ""}>${esc(q ? q.stem : id)}</button>`;
@@ -243,14 +246,14 @@
     const si = stageInfo[id], qs = (((window.KichoDojo && window.KichoDojo.qByStage) || {})[id] || QALL().filter(q => q.stage === id)).slice().sort((a, b) => a.id.localeCompare(b.id));
     const l = p && p.lastLog[id], mk = l ? marksOf(l) : { wrong: [], hard: [] }, an = l ? ansOf(l) : {};
     const team = {}; if (!p && D) D.logs.forEach(x => { if (x.stage === id) marksOf(x).wrong.forEach(q => team[q] = (team[q] || 0) + 1); });
-    const head = `<h2>${esc(si ? si.label : id)}</h2><p class="muted">${p ? `${esc(p.label)}さん・${l ? `最新の挑戦 ${esc(l.at.slice(0, 10).replace(/-/g, "/"))}・${l.correct}/${l.total}問` : "まだ挑戦していません"}。✗＝間違い・△＝正解したが自信なし・○＝正解` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。"}。問題文を押すと、選択肢と解説が見られます。</p>`;
+    const head = `<h2>${esc(si ? si.label : id)}</h2>${qs[0]?.phase?"<p>全20問を終えた後、確認5問の成績で判定します。再挑戦は確認のみです。</p>":""}<p class="muted">${p ? `${esc(p.label)}さん・${l ? `最新の挑戦 ${esc(l.at.slice(0, 10).replace(/-/g, "/"))}・${l.correct}/${l.total}問` : "まだ挑戦していません"}。✗＝間違い・△＝正解したが自信なし・○＝正解` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。"}。問題文を押すと、選択肢と解説が見られます。</p>`;
     /* 挑戦の記録（2026-12-14）：その人がこのステージをやった回を全部、新しい順に（何回目・日時・正答・結果・時間）。ごまかしがきかないように */
     const hist = p ? p.logs.filter(x => x.stage === id).sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
     const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>結果</th></tr></thead><tbody>${hist.map((x, k) => `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${x.correct}/${x.total}・${x.cleared ? "クリア" : "未達"}${x.seconds ? "・" + mins(x.seconds) : ""}</td></tr>`).reverse().join("")}</tbody></table></div></div>` : "";
     return head + histHtml + (qs.length ? qs.map((q, i) => {
       const w = mk.wrong.includes(q.id), h = mk.hard.includes(q.id), a = an[q.id];
-      const mark = p ? (!l ? "—" : w ? "✗" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");
-      return `<div class="adm-q"><b class="${w || (!p && team[q.id]) ? "ng" : h ? "warn" : ""}">${mark}</b><span>${i + 1}. ${qBtn(q.id, q, p)}${ansSpan(rightText(q), p && a != null ? a : null, w)}</span></div>`;
+      const mark = p ? (!l || (q.phase && q.phase!=="C" && logFields(l)._pathTotal===5) ? "—" : w ? "✗" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");
+      return `<div class="adm-q"><b class="${w || (!p && team[q.id]) ? "ng" : h ? "warn" : ""}">${mark}</b><span>${i + 1}. ${q.phase?window.LearningPath.phases[q.phase]+"　":""}${qBtn(q.id, q, p)}${ansSpan(rightText(q), p && a != null ? a : null, w)}</span></div>`;
     }).join("") : '<p class="muted">このステージの問題が見つかりません</p>');
   }
   /* 問題の中身：問題文・選択肢（✓正解・✗本人）・解説 */
@@ -357,7 +360,7 @@
   /* 分野ごとの点数（100点満点）：その分野で挑戦したステージの最高正答率の平均。まだ無ければ実力診断の正答率 */
   const tFields = tid => tid === "keiri" ? C.fields : (([I, window.SHIKIN, window.ZAIMU].filter(Boolean).find(x => (x.track || "inshoku") === tid) || {}).fields || []);
   function pScore(p, fid) {
-    const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].chapter.field === fid && p.stages[id]);
+    const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].field === fid && p.stages[id]);
     if (ids.length) return ids.reduce((a, id) => a + (p.stages[id].bestSure != null ? p.stages[id].bestSure : p.stages[id].best || 0), 0) / ids.length;
     const d = [p.diag].concat(Object.values(p.diagT || {})).find(x => x && x.fields && x.fields[fid] && x.fields[fid].t);
     return d ? d.fields[fid].c / d.fields[fid].t : null;

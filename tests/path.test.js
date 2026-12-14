@@ -5,15 +5,16 @@ const d=load(), W=d.W, user={stages:{},practice:{}};
 const Store={stage:id=>user.stages[id],load:()=>user};
 vm.runInNewContext(fs.readFileSync(path.join(ROOT,"js/path.js"),"utf8"),{window:W,Store});
 const P=W.LearningPath, Q=P.questions;
-test("75単元、各4組5問、コースごとの配分・ID・選択肢・ヒント",()=>{
+test("75ステージ、各20問、コースごとの配分・ID・選択肢・ヒント",()=>{
   assert.deepEqual([d.C,W.SHIKIN,W.ZAIMU].map(t=>t.chapters.flatMap(P.units).length),[48,15,12]);
   assert.equal(Q.length,1500);
   assert.equal(new Set([...d.Q,...Q].map(q=>q.id)).size,d.Q.length+1500);
   assert.equal(new Set(Q.map(q=>q.stem.trim())).size,1500);
-  assert.equal(Object.keys(P.stages).length,300);
+  assert.equal(Object.keys(P.stages).length,75);
   for(const st of Object.values(P.stages)){
     const rows=Q.filter(q=>q.stage===st.id);
-    assert.equal(rows.length,5);
+    assert.equal(rows.length,20);
+    assert.equal(rows.map(q=>q.phase).join(""),"AAAAABBBBBCCCCCDDDDD");
     assert.ok(st.unit.lesson&&st.unit.example);
     for(const q of rows){
       assert.ok(q.stem&&q.hint&&q.explanation&&q.field,q.id);
@@ -36,14 +37,20 @@ test("全設問の絵と図例、キャラクター、表紙",()=>{
   assert.equal(new Set(files).size,75);
   for(const name of files)assert.ok(fs.readFileSync(path.join(ROOT,"img/lessons",name),"utf8").includes("<title>"));
 });
-test("確認で迷った位置の別問を先に出し、1日と7日で復習を勧める",()=>{
-  const st=P.stages["u-c8-3-D"],u=st.unit,t=Date.parse("2026-12-01T00:00:00Z"),day=86400000;
-  user.practice[u.id]={weak:[2]};
-  assert.equal(P.order(st,Q.filter(q=>q.stage===st.id))[0].slot,2);
-  user.stages[u.id+"-C"]={cleared:true,clearedAt:new Date(t).toISOString()};
-  assert.equal(P.due(u,t),0);assert.equal(P.due(u,t+day),1);
-  user.practice[u.id].D=new Date(t+day).toISOString();
-  assert.equal(P.due(u,t+2*day),0);assert.equal(P.due(u,t+7*day),7);
-  user.practice[u.id].D=new Date(t+7*day).toISOString();assert.equal(P.due(u,t+8*day),0);
+test("章の割り当てと旧URL。確認だけの旧記録で進めない",()=>{
+  const list=d.C.chapters.flatMap(P.units);
+  assert.equal(list.slice(0,4).map(u=>u.key).join(","),"c0-1,c0-2,c1-2,c1-1");
+  assert.equal(P.number(P.find("u-c8-3-A").unit),"8-4");
+  assert.equal(P.number(P.find("u-c0-6").unit),"8-3");
+  assert.equal(W.SHIKIN.chapters.flatMap(P.units)[0].key,"k1-2");
+  assert.equal(W.ZAIMU.chapters.flatMap(P.units)[0].key,"z1-3");
+  user.stages["u-c0-1-C"]={cleared:true};
+  assert.equal(P.resolve(P.find("u-c8-3-C")).id,"u-c0-1");
+  for(const u of list){
+    assert.equal(P.resolve(P.find("u-c10-5-D")).id,u.id);
+    user.stages[u.id]={cleared:true};
+  }
+  assert.ok(d.C.chapters.every(P.complete));
+  assert.equal(P.nextUnit(list[0]),undefined);
   assert.equal(Q.find(q=>q.id==="u-c8-3-C-5").choices[0],"100万円減る");
 });

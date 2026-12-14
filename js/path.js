@@ -14,7 +14,8 @@ window.LearningPath = (function (W) {
     return scene.startsWith("q") && (phase===1 || phase===3) ? "e-"+scene : scene;
   }
   function sceneFor(unit,phase,slot) {
-    const {key,art,number}=unit;
+    const {key,art}=unit;
+    const number=Number(key.split("-")[1]);
     if(key==="k5-1" && slot===1)return "path-stock";
     if(key==="k2-1" && slot===0)return "path-shikin";
     if(key==="z1-1" && slot===0)return "path-zaimu";
@@ -24,46 +25,91 @@ window.LearningPath = (function (W) {
     const at=(slot+phase)%5;
     return at===0 ? art.image : art.pool[(number+phase+at)%art.pool.length];
   }
+  const routes = {};
+  const info = ch => W.PATH_MAP[ch.id] || ch;
+  const units = ch => byChapter[ch.id] || [];
   for (const track of tracks) {
+    const route = [];
     for (const ch of track.chapters) {
-      const entries = content[ch.id];
-      if (!entries || entries.length !== W.PATH_ART[ch.id].length) throw Error("単元数を確認 " + ch.id);
-      byChapter[ch.id] = entries.map(({title, lesson, example, questions: rows}, i) => {
-        const key = ch.id + "-" + (i+1);
-        const art = W.PATH_ART[ch.id][i];
-        const unit = {id:"u-"+key, key, title, lesson, example, art, number:i+1, chapter:ch};
-        if (rows.length !== 20) throw Error(key+" は20問必要");
-        ids.forEach((phase, block) => {
-          const id = unit.id+"-"+phase;
-          const name = title+"・"+phases[phase];
-          stages[id] = {id, unit, phase, name, chapter:ch, pass:0.8, img:art.image};
-          rows.slice(block*5,block*5+5).forEach(({stem, choices, why, hint},slot) => {
-            questions.push({id:id+"-"+(slot+1), stage:id, slot, phase, type:"mc", field:ch.field,
-              stem, choices, answer:0, img:illustration(unit,block,slot), hint, explanation:why,
-              source:ch.name+" ／ "+title});
-          });
+      byChapter[ch.id] = info(ch).steps.map(([key,title], index) => {
+        const [origin, n] = key.split("-");
+        const {lesson,example,questions:rows} = content[origin][n-1];
+        const art = W.PATH_ART[origin][n-1];
+        const field = track.chapters.find(c=>c.id===origin).field;
+        const id = "u-"+key;
+        const unit = {id,key,title,lesson,example,art,number:index+1,chapter:ch};
+        if (rows.length!==20 || stages[id]) throw Error("教材の割り当てを確認 "+key);
+        routes[id] = route;
+        route.push(unit);
+        stages[id] = {id,unit,name:title,chapter:ch,field,pass:0.8,img:art.image};
+        rows.forEach(({stem,choices,why,hint},i) => {
+          const block = Math.floor(i/5), slot = i%5, phase = ids[block];
+          questions.push({id:id+"-"+phase+"-"+(slot+1),stage:id,slot,phase,type:"mc",field,
+            stem,choices,answer:0,img:illustration(unit,block,slot),hint,explanation:why,
+            source:info(ch).name+" ／ "+title});
         });
         return unit;
       });
     }
   }
-  const units = ch => byChapter[ch.id] || [];
-  const passed = u => done(u.id+"-C");
+  const passed = u => done(u.id);
   const count = ch => units(ch).filter(passed).length;
-  const complete = ch => !!units(ch).length && count(ch) === units(ch).length;
-  const memory = u => Store.load().practice?.[u.id] || {};
-  function due(u, now=Date.now()) {
-    const r=memory(u);
-    const origin=Date.parse(Store.stage(u.id+"-C")?.clearedAt);
-    if (!origin) return 0;
-    const age=(now-origin)/86400000, last=(Date.parse(r.D)-origin)/86400000;
-    return age>=7 && !(last>=7) ? 7 : age>=1 && !(last>=1) ? 1 : 0;
+  const complete = ch => !!units(ch).length && count(ch)===units(ch).length;
+  const nextUnit = u => routes[u.id].find(v=>!passed(v));
+  const find = id => stages[String(id).replace(/-[ABCD]$/,"")];
+  // 旧URLや履歴から途中の段階、未開放の章を指定されても、未完了の先頭へ。
+  function resolve(st) {
+    return passed(st.unit) ? st : stages[nextUnit(st.unit).id];
   }
-  function suggested(u) {
-    const m=memory(u);
-    if (passed(u)) return "D";
-    if (m.retry) return "B";
-    return !m.A ? "A" : !m.B ? "B" : "C";
+  const retry = u => !!Store.stage(u.id) && !passed(u);
+  const draft = u => Store.load().pathDrafts?.[u.id];
+  function resume(run) {
+    const u=run.stage.unit;
+    run.retry=retry(u);
+    if(run.retry) run.qs=run.qs.filter(q=>q.phase==="C");
+    const d=draft(u);
+    if (!d || d.retry!==run.retry || d.ids.length>run.qs.length ||
+        !d.ids.every((id,i)=>run.qs[i].id===id)) return;
+    run.i=d.ids.length;
+    run.given={...d.given};
+    run.wrong=run.qs.filter(q=>d.wrong.includes(q.id));
+    run.hard=d.hard.slice();
+    run.correct=run.i-run.wrong.length;
+    run.started-=d.elapsed;
+    run.fields={[run.stage.field]:{c:run.correct,t:run.i}};
+  }
+  function save(run) {
+    const s=Store.load();
+    s.pathDrafts ||= {};
+    s.pathDrafts[run.stage.id]={retry:run.retry,ids:run.qs.slice(0,run.i+1).map(q=>q.id),
+      wrong:run.wrong.map(q=>q.id),hard:run.hard,given:run.given,elapsed:Date.now()-run.started};
+    Store.save();
+  }
+  const rule = "全20問に回答し、確認で5問中4問以上正解するとクリアです。";
+  const number = u => u.chapter.no+"-"+u.number;
+  function progress(u) {
+    const d=draft(u), again=retry(u), total=again?5:20;
+    const i=d?.retry===again ? d.ids.length : 0;
+    if(i===total) return "結果を見る";
+    return (again?"確認に再挑戦　":"")+(i? (i+1)+"問目から再開":"1問目から始める");
+  }
+  function meter(q) {
+    return '<span class="lp-steps">'+ids.map(p=>{
+      const past=p<q.phase, active=p===q.phase;
+      return `<span ${active?'aria-current="step"':""} class="${past?"past":""}">${past?"✓ ":""}${phases[p]}</span>`;
+    }).join("")+'</span>';
+  }
+  function prompt(run) {
+    const q=run.qs[run.i];
+    if(run.retry) return "20問は回答済みです。確認の5問中4問以上正解でクリア。";
+    const score=5-run.wrong.filter(x=>x.phase==="C").length;
+    const message=q.phase==="D" ? "確認 "+score+"/5問正解。"+(score>=4?"復習を最後まで解くとクリア。":"復習の後に確認の5問に再挑戦できます。") : rule;
+    return meter(q)+message;
+  }
+  function nextLabel(run) {
+    const q=run.qs[run.i], next=run.qs[run.i+1];
+    if(!next) return "結果を見る";
+    return next.phase!==q.phase ? "次は"+phases[next.phase]+"へ　"+(run.i+2)+"問目 →" : "次の問題へ →";
   }
   function chart(u) {
     return `<img class="lp-chart" src="img/lessons/${u.key}.svg" alt="${esc(u.art.alt)}">
@@ -73,57 +119,58 @@ window.LearningPath = (function (W) {
     return u.key==="c8-3" ? chart(u)+'<p>支払済みの在庫を想定し、ほかの増減はありません。最後の金額は口座の残高ではなく、月初からの変化です。</p>' :
       chart(u)+`<p><b>もう一つの例　</b>${esc(u.example)}</p>`;
   }
-  function action(u,p,label,primary=false) {
-    return `<button type="button" class="btn ${primary?"":"secondary"}" data-unit="${u.id}-${p}">${esc(label)}</button>`;
+  function action(u) {
+    return `<button type="button" class="btn" data-unit="${u.id}">${progress(u)} →</button>`;
   }
   function bind(host,start) {
     host.querySelectorAll("[data-unit]").forEach(b=>b.onclick=()=>start(b.dataset.unit));
   }
   function home(host,chapters,start) {
-    const list = chapters.flatMap(units);
-    host.hidden = !list.length;
-    host.innerHTML = "";
+    const list=chapters.flatMap(units);
+    host.hidden=!list.length;
+    host.innerHTML="";
     if (!list.length) return;
-    const resume = list.find(u=>!passed(u) && !u.chapter.stages.every(s=>done(s.id))) || list.find(u=>!passed(u));
-    const reminders = list.filter(u=>due(u));
-    host.innerHTML = `<div class="lp-overline">ステップ学習　${list.filter(passed).length} / ${list.length} 単元</div>
-      ${resume?`<h2>${esc(resume.title)}</h2><p>見本を読んで、1回5問ずつ。基本と練習ではヒントを使えます。確認は5問中4問の正解で合格です。</p>
-      ${action(resume,suggested(resume),phases[suggested(resume)]+"から始める →",true)}`:"<h2>全単元の確認に合格しました</h2>"}
-      ${reminders.length?`<p>復習のめやすを迎えた単元が${reminders.length}件あります。</p>${action(reminders[0],"D",reminders[0].title+"を復習")}`:""}`;
+    const next=nextUnit(list[0]);
+    host.innerHTML=next?`<div class="lp-overline">${draft(next)||retry(next)?"続きから":"次のステージ"}　${number(next)}　／　全20問</div>
+      <h2>${esc(next.title)}</h2>${action(next)}
+      <p>基本 → 練習 → 確認 → 復習の順に各5問。<br>${rule}確認の正解が3問以下なら、復習後に確認だけやり直せます。</p>
+      <small>全ステージをクリアすると章が修了します。全${chapters.length}章でコース修了です。</small>`:
+      `<h2>コース修了！</h2><p>全${chapters.length}章・${list.length}ステージをクリアしました。</p>`;
     bind(host,start);
   }
   function chapter(host,ch,start) {
     const list=units(ch);
     host.innerHTML="";
     host.hidden=!list.length;
-    if (!list.length) return;
-    const next=list.find(u=>!passed(u));
-    host.innerHTML=`<h2>ステップ学習　${count(ch)} / ${list.length} 単元</h2>
-      <p class="muted">各5問。成績に入るのは「確認」だけです。慣れている人は確認からでも始められます。</p>`+
+    if(!list.length) return;
+    const next=nextUnit(list[0]);
+    const locked=next && next.chapter!==ch && !complete(ch);
+    host.innerHTML=`<h2>${count(ch)} / ${list.length} ステージ${complete(ch)?"　章クリア！":""}</h2>
+      <p>${rule}この章の全${list.length}ステージをクリアすると章修了です。</p>
+      ${locked?`<div class="card"><p>ここは予習できます。今は ${number(next)}「${esc(next.title)}」の順番です。</p>${action(next)}</div>`:""}`+
       list.map(u=>{
-        const m=memory(u), rec=Store.stage(u.id+"-C");
-        const label=rec ? "確認 "+Math.round(rec.best*100)+"点"+(passed(u)?"・合格":"") : "未確認";
-        return `<article class="card lp-unit">
-          <div class="lp-caption"><img src="img/${u.art.image}.jpg" alt="" loading="lazy"><div><div class="lp-overline">単元 ${u.number}　${label}</div><h2>${esc(u.title)}</h2></div></div>
-          <p>${esc(u.lesson)}</p>
-          <details><summary>図と例題を見る</summary>${example(u)}</details>
-          <div class="lp-actions">${ids.map(p=>action(u,p,((p==="C"?passed(u):m[p])?"✓ ":"")+phases[p],u===next&&p===suggested(u))).join("")}</div>
-          ${due(u)?'<p class="lp-overline">復習のタイミングです</p>':""}</article>`;
+        const rec=Store.stage(u.id), label=passed(u)?"✓ クリア済み":u===next?"今ここ":"未開放";
+        return `<article class="card lp-unit ${u===next?"is-next":""}">
+          <div class="lp-caption"><img src="img/${u.art.image}.jpg" alt="" loading="lazy"><div><div class="lp-overline">${number(u)}　${label}</div><h2>${esc(u.title)}</h2></div></div>
+          ${rec?`<p>確認の最高記録　${Math.round(rec.best*5)} / 5 問正解</p>`:""}
+          ${u===next?action(u):""}
+          <details><summary>図と例題を見る</summary><p>${esc(u.lesson)}</p>${example(u)}</details>
+          ${passed(u)?`<button class="btn secondary" type="button" data-unit="${u.id}">${draft(u)?progress(u):"20問を解き直す"}</button>`:""}</article>`;
       }).join("");
     bind(host,start);
   }
-  function lesson(st) {
-    const u=st.unit;
-    if(st.phase==="C")return "";
-    return `<details class="card lp-guide" ${st.phase==="A"?"open":""}><summary>ミナの例題　${esc(u.title)}</summary>
+  function lesson(run) {
+    const u=run.stage.unit;
+    if(run.qs[run.i].phase==="C") return "";
+    return `<details class="card lp-guide" ${run.i===0?"open":""}><summary>ミナの例題と考え方</summary>
       <p>${esc(u.lesson)}</p>${example(u)}</details>`;
   }
   function panel(q) {
-    const {unit:u} = stages[q.stage];
     const amounts = [...new Set(q.stem.match(/[＋−+-]?[0-9０-９]+(?:[.,][0-9]+)*(?:万円|千円|円|月末|月|日|％|%|個|人|年|か月|時間|枚|袋|食|本|回)/g)||[])];
     const nums=amounts.length<=6 ? amounts : [];
-    return `<div class="lp-scene"><img src="img/${q.img}.jpg" alt=""><div><span>ミナの学習ノート</span>
-      <strong>${esc(u.title)}</strong>${nums.length?`<div class="lp-nums">${nums.map(a=>`<b>${esc(a)}</b>`).join("")}</div>`:""}</div></div>`;
+    const labels=nums.map(a=>`<b>${esc(a)}</b>`).join("");
+    return `<div class="lp-scene${nums.length?"":" art-only"}"><img src="img/${q.img}.jpg" alt="">
+      ${labels?`<div><span>問題に出てくる数字</span><div class="lp-nums">${labels}</div></div>`:""}</div>`;
   }
   function hint(q) {
     return `<details class="lp-hint"><summary>ヒントを見る</summary><p>${esc(q.hint)}</p></details>`;
@@ -134,47 +181,31 @@ window.LearningPath = (function (W) {
     ${!ok?`<p>${esc(q.hint)}</p>`:""}
     ${q.phase==="C" && q.slot<4 ? "" : `<details class="lp-guide"><summary>図と例で考え方を確認</summary><p>${esc(u.lesson)}</p>${example(u)}</details>`}`;
   }
-  // 解き直しは対応する設問を先に出す。問題IDと選択肢の対応は変えない。
-  function order(st, qs) {
-    if (st.phase!=="D" && st.phase!=="B") return qs;
-    const weak=memory(st.unit).weak || [];
-    return qs.sort((a,b)=>Number(weak.includes(b.slot))-Number(weak.includes(a.slot)));
-  }
   function finish(run,base,r) {
-    const st=run.stage, u=st.unit, p=st.phase;
-    const s=Store.load(); s.practice ||= {};
-    const rec=s.practice[u.id] ||= {};
-    rec[p]=base.at;
+    const st=run.stage, u=st.unit, ch=u.chapter;
+    const wrong=run.wrong.filter(q=>q.phase==="C");
+    const score=5-wrong.length;
+    const sure=score-run.qs.filter(q=>q.phase==="C" && run.hard.includes(q.id) && !wrong.includes(q)).length;
+    const pass=score>=4, already=passed(u);
     const missed=run.qs.filter(q=>run.wrong.includes(q)||run.hard.includes(q.id));
-    if(p==="C") {
-      rec.weak=missed.map(q=>q.slot);
-      rec.retry = run.correct < 4;
-      rec.firstScore ??= run.correct;
-      Store.recordStage(st.id,{rate:base.rate, sure:run.sure/5, cleared:!rec.retry, weak:missed.map(q=>q.id),
-        log:{...base,chapter:st.chapter.id,chapterName:st.chapter.name,stage:st.id,stageName:st.name,cleared:!rec.retry,weak:missed.length?u.title:""}});
-    } else {
-      if(p==="B") rec.retry=false;
-      // 復習と練習は「苦手」の状態だけを同期し、点数には混ぜない。
-      Store.queueLog({...base,chapter:"review",chapterName:st.chapter.name,stage:"review",stageName:st.name,cleared:false,weak:missed.length?u.title:""});
-    }
-    const pass=p==="C" && run.correct>=4;
-    r.title.textContent=p==="C"?(pass?"確認に合格しました":"もう少し練習しましょう"):phases[p]+"を終えました";
-    r.big.textContent=run.correct+" / 5 問正解";r.big.style.color=(pass||p!=="C")?"var(--ok)":"var(--warn)";
-    r.sub.textContent=p==="C"?"初回 "+rec.firstScore+"問正解 ・ 4問で合格":"この5問は成績に含みません";
-    r.weak.innerHTML=missed.map(q=>`<details class="lp-guide"><summary>${esc(q.stem)}</summary><b>${esc(q.choices[0])}</b><p>${esc(q.explanation)}</p></details>`).join("");
-    let target=p==="A"?"B":p==="B"?"C":p==="C"&&!pass?"B":p==="C"&&missed.length?"D":null;
-    if(!target && !passed(u))target="C";
-    const all=tracks.find(t=>t.chapters.includes(u.chapter)).chapters.flatMap(units);
-    const following=all.slice(all.indexOf(u)+1).find(v=>!passed(v));
-    const next=target?u:following;
-    if (pass) r.badge.innerHTML='<p>明日と1週間後に、別の事例で復習しましょう。</p>';
-    if (target==="D") r.badge.innerHTML+="<p>迷った箇所に対応する別の問題から復習できます。</p>";
-    if(next){
-      const phase=target||suggested(next);
-      document.querySelector("#r-next").textContent=target?phases[phase]+"へ →":next.title+"へ →";
-      return {cleared:pass,next:{stage:stages[next.id+"-"+phase]}};
-    }
-    return {cleared:pass,next:null};
+    // 成績は確認の5問。全段階の誤答と印は苦手一覧へ残す。
+    const fields={...JSON.parse(base.fields),[st.field]:{c:sure,t:5},_sure:sure,_pathTotal:run.qs.length,_pathCorrect:run.correct};
+    delete Store.load().pathDrafts[st.id];
+    Store.recordStage(st.id,{rate:score/5,sure:sure/5,cleared:pass,weak:missed.map(q=>q.id),
+      log:{...base,correct:score,total:5,rate:score/5,fields:JSON.stringify(fields),chapter:ch.id,chapterName:info(ch).name,
+        stage:st.id,stageName:st.name,cleared:pass,weak:missed.length?u.title:""}});
+    const next=nextUnit(u);
+    r.title.textContent=already?"解き直し完了":pass?"ステージクリア！":"確認にもう一度挑戦しよう";
+    r.big.textContent="確認 "+score+" / 5 問正解";
+    r.big.style.color=pass?"var(--ok)":"var(--warn)";
+    r.sub.textContent=(run.retry?"全20問回答済み":"20問すべて回答・全体で"+run.correct+"問正解")+"。"+
+      (already?"クリア記録は残ります。":pass?"確認の合格ライン（4問）を達成しました。":"あと"+(4-score)+"問で合格。確認の5問だけ解き直します。");
+    r.weak.innerHTML=missed.map(q=>`<details class="lp-guide"><summary>${phases[q.phase]}　${esc(q.stem)}</summary><b>${esc(q.choices[0])}</b><p>${esc(q.explanation)}</p></details>`).join("");
+    if (!already && pass) r.badge.innerHTML=`<p class="lp-overline">第${ch.no}章　${count(ch)} / ${units(ch).length} ステージ${complete(ch)?"　章クリア！":""}</p>`+
+      (!next?"<h2>全章クリア！ コース修了です。</h2>"+(ch.id.startsWith("c")?"<p>マップから卒業試験に進めます。</p>":""):"");
+    if(next) document.querySelector("#r-next").textContent=next===u?"確認の5問に再挑戦 →":number(next)+"　"+next.title+" →";
+    return {cleared:pass,next:next?{stage:stages[next.id]}:null};
   }
-  return {chart,stages,questions,units,count,complete,home,chapter,lesson,panel,hint,feedback,order,finish,due};
+  return {chart,stages,questions,units,count,complete,home,chapter,lesson,panel,hint,feedback,finish,
+    info,find,resolve,nextUnit,resume,save,prompt,nextLabel,number,phases};
 })(window);

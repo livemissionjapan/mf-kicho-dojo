@@ -39,7 +39,7 @@ footer{font-size:12px;color:var(--muted);margin-top:24px;text-align:center}
   <div class="hero">
     <div>
       <h1>経理・財務アカデミー はじめかた</h1>
-      <p class="lead">経理の実務で迷うところを、場面から考えて身につけるレベルチェック。スマホでもPCでも、好きな時間に少しずつ。</p>
+      <p class="lead">レジの現金から決算書まで、実際のお店の場面で学べます。スマホでもPCでも、好きな時間に少しずつ。</p>
       <a class="url" href="https://livemissionjapan.github.io/mf-kicho-dojo/">livemissionjapan.github.io/mf-kicho-dojo/</a>
     </div>
     <div class="qr" id="qr" aria-label="アプリのQRコード"></div>
@@ -53,28 +53,24 @@ footer{font-size:12px;color:var(--muted);margin-top:24px;text-align:center}
     <h2>3ステップで始める</h2>
     <ol class="steps">
       <li><span class="n">1</span><div><b>上のURLを開く</b>アプリのインストールは不要。ブラウザで開くだけ。スマホのホーム画面に追加しておくと便利です。</div></li>
-      <li><span class="n">2</span><div><b>IDとパスを入れる</b>管理者から受け取ったID（メールアドレス）とパスを入れます。別の端末でも同じIDとパスを入れると、続きから始められます。</div></li>
-      <li><span class="n">3</span><div><b>好きな章から始める</b>どの章からでも始められます。「実力診断」30問（約15分）を受けると、分野ごとの得意・苦手がグラフで出るので、低いところの章から始めるのがおすすめです（受けなくても学べます）。</div></li>
+      <li><span class="n">2</span><div><b>IDとパスを入れる</b>管理者から受け取ったID（メールアドレス）とパスを入れます。途中の回答はこの端末に保存されます。別の端末では同期済みのステージの結果を引き継げます。</div></li>
+      <li><span class="n">3</span><div><b>コースを選んで最初の1問へ</b>記帳・決算、資金繰り、財務の各コースで、マップに表示されたステージから順番に進みます。実力診断は任意です。</div></li>
     </ol>
   </div>
 
   <div class="card">
-    <h2>記帳・決算を学ぶ：11の章</h2>
-    <div class="grid">
-      <div><b>0 簿記の土台</b>借方・貸方と5つの要素、B/S・P/L・C/F</div>
-      <div><b>1 取引の見方</b>いつ・何を見て仕訳するか</div>
-      <div><b>2 日々の仕訳</b>売掛・買掛・未払・前払・カード</div>
-      <div><b>3 消費税</b>かかる・かからない・8%・インボイス</div>
-      <div><b>4 給与・社保・源泉</b>預り金の流れ</div>
-      <div><b>5 固定資産</b>費用か資産か・減価償却</div>
-      <div><b>6 月次チェック</b>残高・マイナス・二重</div>
-      <div><b>7 決算整理</b>期ずれ・経過勘定・棚卸</div>
-      <div><b>8 BS/PLの読み方</b>利益とお金は違う</div>
-      <div><b>9 飲食店3店舗の記帳</b>売上日報・決済・仕入・店舗別損益</div>
-      <div><b>10 美容・小売と代行の進め方</b>資料の集め方・月次締め・報告</div>
-    </div>
-    <p class="lead" style="margin-top:10px">各ステージは5問まで（1問まで間違えてクリア）。問題の順番は毎回同じです（選択肢の並びだけ入れ替わります）。ほかに「財務を学ぶ」「キリモリを学ぶ」の道があります。問題ごとに「むずかしかった」の印を付けておくと、あとで一覧で見直せます。</p>
+    <h2>ステージのクリア条件</h2>
+    <p>基本、練習、確認、復習を各5問ずつ順に解きます。20問すべてに答え、ヒントなしの確認で4問以上正解すると次のステージが開きます。確認の正解が3問以下なら、復習の後で確認だけ再挑戦します。</p>
+    <p>章内のステージをすべてクリアすると章修了。全章でコース修了です。記帳・決算では修了後に卒業試験があります。発展問題は任意です。キリモリには独自の進め方があります。</p>
   </div>
+  <div id="courses"></div>
+  <script src="data/path-map.js?v=20261214-2"></script>
+  <script>
+  for (const [prefix,title] of [["c","記帳・決算"],["k","資金繰り"],["z","財務"]]) {
+    const list=Object.entries(PATH_MAP).filter(([id])=>id.startsWith(prefix));
+    document.querySelector("#courses").insertAdjacentHTML("beforeend",`<div class="card"><h2>${title}　全${list.length}章</h2><div class="grid">${list.map(([id,c])=>`<div><b>${id.slice(1)}　${c.name}</b>${c.steps.length}ステージ　${c.steps.length*20}問</div>`).join("")}</div></div>`);
+  }
+  </script>
 
   <div class="note">
     <b>困ったとき</b><br>

@@ -170,6 +170,7 @@
   const day = s => s ? s.slice(0, 10).replace(/-/g, "/") : "—";
   /* 最終学習：毎日0時（端末の時刻＝日本時間）で「今日」「昨日」が切り替わる（24時間で切ると、前の晩の学習が翌朝も「今日」になる） */
   const ago = (s, now) => { if (!s) return "—"; const n = new Date(now || Date.now()), a = new Date(s); const d = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5); return d <= 0 ? "今日" : d === 1 ? "昨日" : d + "日前"; };
+  const jstT = s => { if (!s || isNaN(new Date(s))) return "—"; return new Date(new Date(s).getTime() + 9 * 36e5).toISOString().slice(0, 16).replace("T", " ").replace(/-/g, "/"); }; // 日本時間 YYYY/MM/DD HH:MM
   const mins = sec => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60}分` : `${m}分`; };
   const bar = (x, label) => `<div class="adm-bar"><i class="${tone(x)}" style="width:${Math.round((x || 0) * 100)}%"></i><span>${esc(label != null ? label : pct(x))}</span></div>`;
   const qById = () => { const m = {}; QALL().forEach(q => m[q.id] = q); return m; };
@@ -231,7 +232,10 @@
     const l = p && p.lastLog[id], mk = l ? marksOf(l) : { wrong: [], hard: [] }, an = l ? ansOf(l) : {};
     const team = {}; if (!p && D) D.logs.forEach(x => { if (x.stage === id) marksOf(x).wrong.forEach(q => team[q] = (team[q] || 0) + 1); });
     const head = `<h2>${esc(si ? si.label : id)}</h2><p class="muted">${p ? `${esc(p.label)}さん・${l ? `最新の挑戦 ${esc(l.at.slice(0, 10).replace(/-/g, "/"))}・${l.correct}/${l.total}問` : "まだ挑戦していません"}。✗＝間違い・△＝正解したが自信なし・○＝正解` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。"}。問題文を押すと、選択肢と解説が見られます。</p>`;
-    return head + (qs.length ? qs.map((q, i) => {
+    /* 挑戦の記録（2026-12-14）：その人がこのステージをやった回を全部、新しい順に（何回目・日時・正答・結果・時間）。ごまかしがきかないように */
+    const hist = p ? p.logs.filter(x => x.stage === id).sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
+    const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>正答</th><th>結果</th><th>時間</th></tr></thead><tbody>${hist.map((x, k) => `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${x.correct}/${x.total}</td><td>${x.cleared ? "クリア" : "未達"}</td><td>${x.seconds ? mins(x.seconds) : "—"}</td></tr>`).reverse().join("")}</tbody></table></div></div>` : "";
+    return head + histHtml + (qs.length ? qs.map((q, i) => {
       const w = mk.wrong.includes(q.id), h = mk.hard.includes(q.id), a = an[q.id];
       const mark = p ? (!l ? "—" : w ? "✗" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");
       return `<div class="adm-q"><b class="${w || (!p && team[q.id]) ? "ng" : h ? "warn" : ""}">${mark}</b><span>${i + 1}. ${qBtn(q.id, q, p)}${ansSpan(rightText(q), p && a != null ? a : null, w)}</span></div>`;
@@ -387,7 +391,7 @@
         </div>
         ${p.exam ? `<p>${p.exam.cleared ? '<span class="badge gold">🏅 記帳代行 独り立ち</span>' : "卒業試験："} 最高 ${pct(p.exam.best)}・${p.exam.attempts}回</p>` : ""}
         ${p.next ? `<p class="muted">いま取り組んでいるところ：${esc(p.next)}</p>` : ""}</div>
-      ${TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2>${t.chapters.map(ch => { const ids = ch.stages.map(s => s.id); const done = ids.filter(id => p.stages[id] && p.stages[id].cleared).length; return `<div class="adm-ch"><div class="adm-lbl">第${ch.no}章 ${esc(ch.name)}<small>${done}/${ids.length}</small></div><div class="adm-dots">${ch.stages.map((s, i) => { const r = p.stages[s.id]; return `<button type="button" data-adm-stg="${esc(s.id)}" data-adm-p="${esc(p.name)}" class="${r ? (r.cleared ? "done" : "try") : ""}" title="${esc(`${ch.no}-${i + 1} ${s.name}：${r ? `最高${pct(r.best)}・${r.attempts}回` : "未挑戦"}`)}" aria-label="${esc(`${ch.no}-${i + 1} ${s.name}`)}">${r ? Math.round(r.best * 100) : ""}</button>`; }).join("")}</div></div>`; }).join("")}</div>`).join("")}
+      ${TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2>${t.chapters.map(ch => { const ids = ch.stages.map(s => s.id); const done = ids.filter(id => p.stages[id] && p.stages[id].cleared).length; return `<div class="adm-ch"><div class="adm-lbl">第${ch.no}章 ${esc(ch.name)}<small>${done}/${ids.length}</small></div><div class="adm-dots">${ch.stages.map((s, i) => { const r = p.stages[s.id]; return `<button type="button" data-adm-stg="${esc(s.id)}" data-adm-p="${esc(p.name)}" class="${r ? (r.cleared ? "done" : "try") : ""}" title="${esc(`${ch.no}-${i + 1} ${s.name}：${r ? `最高${pct(r.best)}・${r.attempts}回・最後 ${jstT(r.last)}` : "未挑戦"}`)}" aria-label="${esc(`${ch.no}-${i + 1} ${s.name}${r ? `・${r.attempts}回` : ""}`)}">${r ? `${Math.round(r.best * 100)}<small>${r.attempts}回</small>` : ""}</button>`; }).join("")}</div></div>`; }).join("")}</div>`).join("")}
       <div class="card"><h2>実力診断</h2>${p.diag && p.diag.fields ? `<p class="muted">${day(p.diag.at)}・${p.diag.correct}/${p.diag.total}問</p>` + Object.entries(p.diag.fields).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("") : '<p class="muted">まだ受けていません</p>'}${Object.entries(p.diagT).map(([tr, d]) => `<h3 style="margin-top:12px">${esc((TRACKS.find(t => t.id === tr) || {}).name || tr)}</h3><p class="muted">${day(d.at)}・${d.correct}/${d.total}問</p>` + Object.entries(d.fields || {}).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("")).join("")}</div>
       ${testCard(p)}
       <div class="adm-grid2">

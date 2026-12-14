@@ -140,6 +140,9 @@
 
   /* ---------- 進捗の判定 ---------- */
   const isCleared = id => !!(Store.stage(id) && Store.stage(id).cleared);
+  /* ステージの記録：何回やったか・最後にやった日・クリアした日（日本時間の月/日。2026-12-14） */
+  const mdJ = iso => { const d = new Date(iso); if (!iso || isNaN(d)) return ""; const j = new Date(d.getTime() + 9 * 36e5); return (j.getUTCMonth() + 1) + "/" + j.getUTCDate(); };
+  const stLog = rec => { if (!rec || !rec.attempts) return ""; const last = mdJ(rec.last), cl = rec.cleared ? mdJ(rec.clearedAt) : ""; return `<small class="st-log">挑戦${rec.attempts}回${last ? "・最後 " + last : ""}${cl ? "・クリア " + cl : ""}</small>`; };
   function stageUnlocked(st) {
     const i = st.chapter.stages.findIndex(s => s.id === st.id);
     return i === 0 || isCleared(st.chapter.stages[i - 1].id);
@@ -464,7 +467,7 @@
       const rec = Store.stage(st.id), open = stageUnlocked({ ...st, chapter: ch }), done = isCleared(st.id);
       const b = el("button", "stage" + (done ? " done" : "") + (open ? "" : " locked")); b.type = "button";
       b.innerHTML = `${pic(st.img, "thumb")}<div class="st">${done ? "✓" : (ch.no + "-" + (i + 1))}</div><div><div class="nm">${esc(st.name)}</div><div class="aim">${esc(st.aim)}</div></div>
-        <div class="score">${rec ? Math.round(rec.best * 100) + "%" : (open ? "未挑戦" : "まだ")}</div>`;
+        <div class="score">${rec ? Math.round(rec.best * 100) + "%" + stLog(rec) : (open ? "未挑戦" : "まだ")}</div>`;
       if (open) b.addEventListener("click", () => startStage(st.id));
       list.appendChild(b);
     });
@@ -473,7 +476,7 @@
       const rec = Store.stage(ck.id), passed = isCleared(ck.id), allSt = ch.stages.every(st => isCleared(st.id));
       const b = el("button", "stage check" + (passed ? " done" : "")); b.type = "button";
       b.innerHTML = `<div class="st">${passed ? "✓" : "章末"}</div><div><div class="nm">${esc(ck.name)}（${ckN}問）</div><div class="aim">この章をどこまで分かったかを確かめます。${Math.round(ck.pass * 100)}%以上で章クリア・バッジ。${allSt || passed ? "" : "ステージを飛ばして、いつでも受けられます"}</div></div>
-        <div class="score">${rec ? Math.round(rec.best * 100) + "%" : "未挑戦"}</div>`;
+        <div class="score">${rec ? Math.round(rec.best * 100) + "%" + stLog(rec) : "未挑戦"}</div>`;
       b.addEventListener("click", () => startCheck(ch.id));
       list.appendChild(b);
     }

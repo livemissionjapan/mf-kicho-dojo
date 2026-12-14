@@ -78,6 +78,8 @@ input.text{font:inherit;padding:12px 14px;border:1px solid var(--line);border-ra
 .stage .nm{font-weight:700}
 .stage .aim{font-size:14px;color:var(--muted)}
 .stage .score{margin-left:auto;font-size:14px;color:var(--muted);white-space:nowrap}
+.stage .score .st-log{display:block;font-size:11px;line-height:1.5;text-align:right;margin-top:2px}
+@media (max-width:420px){.stage .score{white-space:normal;max-width:96px}}
 /* ---------- diagram ---------- */
 .diagram{margin:10px 0}
 .diagram .d-title{font-weight:700;margin-bottom:4px}

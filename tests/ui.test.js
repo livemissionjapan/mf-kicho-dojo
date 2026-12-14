@@ -196,6 +196,9 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   await page.evaluate(() => { const c = window.KichoDojo.current; c.i = c.qs.length - 1; c.answered = true; document.querySelector("#q-next").style.display = ""; document.querySelector("#q-next").click(); });
   await page.waitForSelector("#result.active");
   await back(); assert.equal(await view(), "chapter");
+  // ステージごとに、何回やったか・最後にやった日が出る（2026-12-14。本人も管理者も分かりやすく、ごまかしがきかない）
+  const log1 = await page.textContent("#stages .stage .st-log");
+  assert.match(log1, /挑戦1回/); assert.match(log1, /最後 \d{1,2}\/\d{1,2}/);
 
   // 物語の場面が出ているときの戻るは、場面だけ閉じる
   await page.click("#crumb .crumb-link"); await page.waitForSelector("#track.active");

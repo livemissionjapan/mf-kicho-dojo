@@ -221,7 +221,7 @@
     try { push ? history.pushState(st, "", navUrl()) : history.replaceState(st, "", navUrl()); } catch (e) { }
   }
   function remember(view) {
-    if (location.hash === "#admin" || NAV_VIEWS.indexOf(view) < 0) return;
+    if (/^#(admin|owner)$/.test(location.hash) || NAV_VIEWS.indexOf(view) < 0) return;
     const st = navSnap(view); if (!st) return;
     const h = history.state && history.state.kd ? history.state : null;
     if (navRestoring || !h || view === "name" || h.v === "name" || (view === "result" && h.v === "stage") || (navKey(h) === navKey(st) && !h.scene)) return navWrite(st, false);
@@ -233,7 +233,7 @@
   function sceneOpened(close) {
     sceneClose = close;
     const h = history.state;
-    if (!h || !h.kd || h.scene || location.hash === "#admin" || Date.now() < navGuardUntil) return;
+    if (!h || !h.kd || h.scene || /^#(admin|owner)$/.test(location.hash) || Date.now() < navGuardUntil) return;
     navWrite(Object.assign({}, h, { scene: 1 }), true);
   }
   function sceneClosed(byPop) {
@@ -268,7 +268,7 @@
   }
   window.addEventListener("popstate", e => {
     const st = e.state;
-    if (location.hash === "#admin" || (st && st.adm)) return; // 管理画面は js/admin.js
+    if (/^#(admin|owner)$/.test(location.hash) || (st && st.adm)) return; // 管理画面は js/admin.js
     if (navSkip) { navSkip--; const v = document.querySelector(".view.active"); if (v) { navRestoring = true; try { remember(v.id); } finally { navRestoring = false; } } return; }
     if (sceneClose && $("#scene-ov")) { // 場面が出ている：場面を閉じるだけ
       const c = sceneClose; c(true);

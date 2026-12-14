@@ -234,7 +234,7 @@
     const head = `<h2>${esc(si ? si.label : id)}</h2><p class="muted">${p ? `${esc(p.label)}さん・${l ? `最新の挑戦 ${esc(l.at.slice(0, 10).replace(/-/g, "/"))}・${l.correct}/${l.total}問` : "まだ挑戦していません"}。✗＝間違い・△＝正解したが自信なし・○＝正解` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。"}。問題文を押すと、選択肢と解説が見られます。</p>`;
     /* 挑戦の記録（2026-12-14）：その人がこのステージをやった回を全部、新しい順に（何回目・日時・正答・結果・時間）。ごまかしがきかないように */
     const hist = p ? p.logs.filter(x => x.stage === id).sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
-    const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>正答</th><th>結果</th><th>時間</th></tr></thead><tbody>${hist.map((x, k) => `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${x.correct}/${x.total}</td><td>${x.cleared ? "クリア" : "未達"}</td><td>${x.seconds ? mins(x.seconds) : "—"}</td></tr>`).reverse().join("")}</tbody></table></div></div>` : "";
+    const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>結果</th></tr></thead><tbody>${hist.map((x, k) => `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${x.correct}/${x.total}・${x.cleared ? "クリア" : "未達"}${x.seconds ? "・" + mins(x.seconds) : ""}</td></tr>`).reverse().join("")}</tbody></table></div></div>` : "";
     return head + histHtml + (qs.length ? qs.map((q, i) => {
       const w = mk.wrong.includes(q.id), h = mk.hard.includes(q.id), a = an[q.id];
       const mark = p ? (!l ? "—" : w ? "✗" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");

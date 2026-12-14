@@ -1,7 +1,8 @@
 /* 記帳道場 v2 — 画面の進行・出題・採点・診断・進捗 */
 (function () {
   const C = window.CURRICULUM;
-  const Q = [].concat(window.QUESTIONS_A || [], window.QUESTIONS_B || [], window.QUESTIONS_ADD1 || [], window.QUESTIONS_ADD2 || [], window.QUESTIONS_ADD3 || [], window.QUESTIONS_ADD4 || [], window.QUESTIONS_ADD5 || [], window.QUESTIONS_ADD6 || [], window.QUESTIONS_ADD7 || [], window.QUESTIONS_ADD8 || [], window.QUESTIONS_ADD9 || [], window.QUESTIONS_ADD10 || [], window.QUESTIONS_ADD11 || [], window.QUESTIONS_INSHOKU || [], window.QUESTIONS_INSHOKU_BASIC || [], ...Object.keys(window).filter(k => k.startsWith("QUESTIONS_INSHOKU_NEW_")).map(k => window[k]), window.QUESTIONS_SHIKIN || [], window.QUESTIONS_ZAIMU || [], window.QUESTIONS || []);
+  const LP = window.LearningPath;
+  const Q = [].concat(window.QUESTIONS_A || [], window.QUESTIONS_B || [], window.QUESTIONS_ADD1 || [], window.QUESTIONS_ADD2 || [], window.QUESTIONS_ADD3 || [], window.QUESTIONS_ADD4 || [], window.QUESTIONS_ADD5 || [], window.QUESTIONS_ADD6 || [], window.QUESTIONS_ADD7 || [], window.QUESTIONS_ADD8 || [], window.QUESTIONS_ADD9 || [], window.QUESTIONS_ADD10 || [], window.QUESTIONS_ADD11 || [], window.QUESTIONS_INSHOKU || [], window.QUESTIONS_INSHOKU_BASIC || [], ...Object.keys(window).filter(k => k.startsWith("QUESTIONS_INSHOKU_NEW_")).map(k => window[k]), window.QUESTIONS_SHIKIN || [], window.QUESTIONS_ZAIMU || [], window.QUESTIONS || [], LP.questions);
   const D = window.DIAGRAMS || {};
   const $ = (s, r) => (r || document).querySelector(s);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -149,7 +150,9 @@
   }
   const DIAG = C.diagName || "実力診断"; // 販売版は「実力チェック」（記録用の名前・IDは変えない）
   const chapterInfo = ch => window.KDRules.chapterStatus(ch, id => Store.stage(id), id => (qByStage[id] || []).length); // 本人・管理者・販売元で同じ判定（js/rules.js）
-  const chapterDone = ch => window.KDRules.isFinished(chapterInfo(ch));
+  const chapterDone = ch => LP.complete(ch) || window.KDRules.isFinished(chapterInfo(ch));
+  const scoredStages = stagesFlat.concat(Object.values(LP.stages).filter(st=>st.phase==="C"));
+  const findStage = id => LP.stages[id] || stagesFlat.find(st => st.id === id);
   const trackStages = t => stagesFlat.filter(s => trackOf(s.chapter) === t);
   const overallRate = t => { const l = trackStages(t); return l.length ? l.filter(s => isCleared(s.id)).length / l.length : 0; };
 
@@ -177,7 +180,7 @@
       else if (current.kind === "diag") parts.push({ label: DIAG, here: view === "stage" });
       else if (current.kind === "exam") parts.push({ label: "卒業試験", here: view === "stage" });
       else if (current.kind === "check") { const ch = current.chapter; parts.push({ label: `第${ch.no}章 ${ch.name}`, go: () => openChapter(ch.id) }); parts.push({ label: ch.check.name, here: view === "stage" }); }
-      else { const ch = current.chapter; parts.push({ label: `第${ch.no}章 ${ch.name}`, go: () => openChapter(ch.id) }); parts.push({ label: `${ch.no}-${ch.stages.findIndex(x => x.id === current.stage.id) + 1} ${current.stage.name}`, here: view === "stage" }); }
+      else { const ch = current.chapter; parts.push({ label: `第${ch.no}章 ${ch.name}`, go: () => openChapter(ch.id) }); parts.push({ label: current.stage.unit ? current.stage.name : `${ch.no}-${ch.stages.findIndex(x => x.id === current.stage.id) + 1} ${current.stage.name}`, here: view === "stage" }); }
       if (view === "result") parts.push({ label: "結果", here: true });
     }
     remember(view);
@@ -255,7 +258,7 @@
       case "stage": {
         if (liveQuiz && liveQuiz.qk === st.qk && !liveQuiz.done) { current = liveQuiz; return show("stage"); } // 解きかけの続き
         const before = current;
-        if (st.kind === "stage" && stagesFlat.some(x => x.id === st.id)) startStage(st.id);
+        if (st.kind === "stage" && findStage(st.id)) startStage(st.id);
         else if (st.kind === "check" && ALLCH.some(c => c.id === st.id)) startCheck(st.id);
         else if (st.kind === "diag") startDiag(st.id);
         else if (st.kind === "exam" && C.exam) startExam();
@@ -350,18 +353,21 @@
       const epi = $("#sc-epilogue"); if (epi) epi.addEventListener("click", () => playEpilogue(hs));
       if (!seen("prologue")) setTimeout(() => { if ($("#home").classList.contains("active")) pro(); }, 150);
     }
-    const rate = overallRate(homeTrack);
+    LP.home($("#lp-home"),CH,startStage);
+    const pathUnits=CH.flatMap(LP.units);
+    const pathDone=CH.reduce((n,ch)=>n+LP.count(ch),0);
+    const rate = pathUnits.length ? pathDone/pathUnits.length : overallRate(homeTrack);
     const bar = $("#ring-bar"); const len = 2 * Math.PI * 42;
     bar.style.strokeDasharray = len; bar.style.strokeDashoffset = len * (1 - rate);
     $("#ring-text").textContent = Math.round(rate * 100) + "%";
     const TS = trackStages(homeTrack);
     const clearedN = TS.filter(st => isCleared(st.id)).length;
-    $("#home-sub").textContent = `クリア ${clearedN} / ${TS.length} ステージ・バッジ ${CH.filter(chapterDone).length} / ${CH.length}`;
+    $("#home-sub").textContent = (pathUnits.length ? "発展問題　" : "") + `クリア ${clearedN} / ${TS.length} ステージ・バッジ ${CH.filter(chapterDone).length} / ${CH.length}`;
     // 実力診断
     const dg = $("#diag-card"); const diagQs = diagQuestions(homeTrack); const dS = diagOf(homeTrack); const TF = trackFields(homeTrack);
     const dAim = levelsOf(homeTrack).length ? `${diagQs.length}問で、${levelsOf(homeTrack).map(l => l.name).join("・")}のどこまで分かっているかと、${TF.length}つの分野の得意・苦手を見ます。何度でも受けられます` : isK && C.diagnostic.aim ? C.diagnostic.aim : `${diagQs.length}問で、${TF.length}つの分野のどこが得意でどこが苦手かを見える化します。クリア条件はありません`;
     if (!dS) {
-      dg.innerHTML = `<div class="diag-hero">${pic(isK ? C.diagnostic.img : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : DIAG + "で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても、下の章からすぐ始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
+      dg.innerHTML = `<div class="diag-hero">${pic(isK ? "path-keiri" : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : DIAG + "で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても、下の章からすぐ始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
     } else {
       const worst = TF.map(f => ({ f, v: dS.fields[f.id] })).filter(x => x.v && x.v.t).sort((a, b) => pct(a.v.c, a.v.t) - pct(b.v.c, b.v.t))[0];
       const rec = worst ? chapterOfField(worst.f.id) : null;
@@ -384,9 +390,9 @@
       }
       const done = chapterDone(ch);
       const w = el("div", "world" + (done ? " done" : ""));
-      w.innerHTML = `${pic(ch.img, "thumb")}<div class="no">${done ? "✓" : ch.no}</div>
+      w.innerHTML = `${pic(LP.units(ch)[0]?.art.image || ch.img, "thumb")}<div class="no">${done ? "✓" : ch.no}</div>
         <div><div class="ttl">${esc(ch.name)} <span class="muted" style="font-weight:400;font-size:13px">${esc(ch.sub)}</span>${done ? (chapterInfo(ch).state === "legacy" ? ' <span class="badge" title="旧版のステージを全部クリア済み。章末チェックに合格すると現行版の修了になります">旧版修了</span>' : ' <span class="badge gold">バッジ</span>') : chapterInfo(ch).stagesDone === ch.stages.length ? ' <span class="badge">章末チェック待ち</span>' : ""}</div>
-        <div class="sub">${esc(ch.goal)}</div><div class="dots">${ch.stages.map(st => {
+        <div class="sub">${esc(ch.goal)}</div>${LP.units(ch).length ? `<b class="lp-overline">ステップ学習　${LP.count(ch)} / ${LP.units(ch).length} 単元</b><div class="muted">発展問題</div>` : ""}<div class="dots">${ch.stages.map(st => {
           const cls = isCleared(st.id) ? "done" : (stageUnlocked({ ...st, chapter: ch }) ? "now" : "");
           return `<span class="dot ${cls}" title="${esc(st.name)}"></span>`; }).join("")}</div></div>`;
       w.addEventListener("click", () => openChapter(ch.id));
@@ -422,7 +428,7 @@
       <p class="muted">間違えた問題と「むずかしかった」の印を付けた問題（たまたま当たった問題も）が集まります。<b>2回続けて自信を持って正解すると、一覧から外れます。</b></p>
       <div class="weak-sum"><div><b>${items.length}</b><span>問</span></div><div><b>${nMiss}</b><span>間違えた</span></div><div><b>${nHard}</b><span>むずかしかった</span></div></div>
       ${items.length ? `<button class="btn block" id="weak-start" type="button">まとめて解き直す（${Math.min(5, items.length)}問）</button>` : '<p class="fb good" style="padding:12px">苦手はありません。この調子です。</p>'}` +
-      items.map(x => { const q = qById[x.id], st = stagesFlat.find(y => y.id === q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : DIAG)}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
+      items.map(x => { const q = qById[x.id], st = findStage(q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : DIAG)}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
     box.querySelectorAll("[data-go=top]").forEach(b => b.addEventListener("click", () => window.Finance.renderTrack()));
     box.querySelectorAll("[data-unmark]").forEach(b => b.addEventListener("click", () => { Store.dropWeak(b.dataset.unmark); showMarkList(); }));
     box.querySelectorAll("[data-solve]").forEach(b => b.addEventListener("click", () => startReview([b.dataset.solve])));
@@ -450,7 +456,9 @@
     $("#ch-title").textContent = `第${ch.no}章　${ch.name}`;
     $("#ch-sub").textContent = ch.sub;
     $("#ch-goal").textContent = ch.goal;
-    $("#ch-pic").innerHTML = pic(ch.img, "cover");
+    $("#ch-pic").innerHTML = pic(LP.units(ch)[0]?.art.image || ch.img, "cover");
+    LP.chapter($("#lp-units"),ch,startStage);
+    $("#classic-label").textContent = LP.units(ch).length ? "発展問題（従来のステージ・任意）" : "ステージ";
     const cst = storyOf(trackOf(ch)), cs = cst && (cst.chapters || {})[ch.id];
     let chs = $("#ch-story"); if (!chs) { chs = el("div", "card ch-story"); chs.id = "ch-story"; $(".ch-head").after(chs); }
     chs.style.display = cs ? "" : "none";
@@ -485,12 +493,21 @@
 
   /* ---------- ステージ・診断 ---------- */
   function startStage(stId) {
-    const st = stagesFlat.find(s => s.id === stId);
-    const qs = qByStage[stId] || [];
+    const st = findStage(stId);
+    const qs = st?.unit ? LP.order(st,qByStage[stId].slice()) : qByStage[stId] || [];
     if (!qs.length) { toast("このステージの問題は準備中です"); return; }
     current = { kind: "stage", chapter: st.chapter, stage: st, qs: qs.slice(), // 出題の順番は毎回同じ（誰がどこで間違えたかを比べられるように）
       i: 0, correct: 0, wrong: [], hard: [], fields: {}, started: Date.now(), answered: false };
     const idx = st.chapter.stages.findIndex(x => x.id === st.id) + 1;
+    if (st.unit) {
+      homeTrack=trackOf(st.chapter);
+      $("#st-title").textContent = "単元 "+st.unit.number+"　"+st.name;
+      $("#st-aim").textContent = st.phase==="C" ? "ヒントなしで5問。4問正解で合格です。" : "成績には入りません。迷ったらヒントを開いてみましょう。";
+      $("#st-lesson").innerHTML = LP.lesson(st);
+      $("#st-pic").innerHTML = "";
+      setupStageDiagram(null);
+      renderQuestion(); show("stage"); return;
+    }
     $("#st-title").textContent = `${st.chapter.no}-${idx}　${st.name}`;
     $("#st-aim").textContent = st.aim;
     const ls = (window.LESSONS || {})[st.id];
@@ -511,7 +528,7 @@
   }
   /* 実力診断の名前：レベルのある道は「実力チェック」 */
   const LVN = t => levelsOf(t).length ? "実力チェック" : DIAG;
-  const levelOfQ = q => { const st = stagesFlat.find(x => x.id === q.stage); const ch = st ? st.chapter : chapterOfCheck(q.stage); return ch ? ch.level : null; };
+  const levelOfQ = q => { const st = findStage(q.stage); const ch = st ? st.chapter : chapterOfCheck(q.stage); return ch ? ch.level : null; };
   /* いまのレベル：低いレベルから順に、正答率70%以上なら次へ。届かなかったレベルの、まだクリアしていない最初の章をすすめる */
   function levelResult(t, d) {
     const LV = levelsOf(t), L = d && (d.levels || (d.fields && d.fields._lv)); if (!LV.length || !L) return null;
@@ -584,15 +601,20 @@
     const q = current.qs[current.i];
     current.answered = false;
     const f = fieldOf(qField(q));
-    $("#q-meta").innerHTML = `<span>問 ${current.i + 1} / ${current.qs.length}</span><span>${f ? esc(f.name) + "・" : ""}${esc(C.types[q.type] || q.type)}</span>`;
+    $("#q-meta").innerHTML = `<span>問 ${current.i + 1} / ${current.qs.length}</span><span>${f ? esc(f.name) + "・" : ""}${q.phase ? q.choices.length+"択" : esc(C.types[q.type] || q.type)}</span>`;
     $("#q-progress").style.width = (current.i / current.qs.length * 100) + "%";
     const box = $("#q-body"); box.innerHTML = "";
-    box.insertAdjacentHTML("beforeend", pic(q.img || q.id, "scene"));
+    box.insertAdjacentHTML("beforeend", q.phase ? LP.panel(q) : pic(q.newScene || q.img || q.id, "scene"));
     if (q.talk && q.talk.length) box.insertAdjacentHTML("beforeend", talkHtml(q.talk, anyStory()));
     if (q.situation) box.appendChild(el("div", "situation", esc(q.situation)));
     box.appendChild(el("div", "stem", esc(q.stem)));
     $("#q-fb").innerHTML = ""; $("#q-fb").className = "";
     $("#q-next").style.display = "none";
+    if (q.phase && (q.phase!=="C" || current.kind==="review")) box.insertAdjacentHTML("beforeend",LP.hint(q));
+    if (q.phase && current.i>0 && current.stage?.unit) {
+      const lesson=$("#st-lesson details"); if (lesson) lesson.open=false;
+      window.scrollTo({top:0});
+    }
     const r = renderers[q.type]; if (r) r(q, box); else box.appendChild(el("p", "muted", "未対応の問題タイプ: " + esc(q.type)));
   }
   /* 答えの文字：管理者が「どれを選んで間違えたか」を見るため。正解は answerText(q, 正解の raw) */
@@ -612,7 +634,7 @@
     Store.answered(q.id, ok);
     const fk = qField(q), fv = current.fields[fk] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[fk] = fv;
     const fb = $("#q-fb"); fb.className = "fb " + (ok ? "good" : "bad");
-    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${pic("e-" + (q.img || q.id), "explain")}<div class="exp">${expHtml(q.explanation)}</div>${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
+    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? LP.chart(LP.stages[q.guide].unit) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
       <div class="row" style="margin-top:8px"><span class="src">${esc(q.source || "")}</span></div>
       <div class="markbtns"><span class="muted">${ok ? "たまたま当たった・自信がないときも" : "あとで見直す印"}：</span>${(() => { const on = Store.isHard(q.id) && current.hard.includes(q.id); return `<button class="hardbtn${on ? " on" : ""}" data-mark="hard" type="button" aria-pressed="${on}">${on ? "✓ " : ""}${MARK.hard.label}</button>`; })()}</div>`;
     fb.querySelectorAll("[data-mark]").forEach(b => b.addEventListener("click", () => {
@@ -623,7 +645,8 @@
     }));
     const nx = $("#q-next"); nx.style.display = "";
     nx.textContent = current.i + 1 < current.qs.length ? "次の問題へ" : "結果を見る";
-    nx.focus();
+    nx.focus({preventScroll:!!(q.phase || q.guide)});
+    if(q.phase || q.guide) fb.scrollIntoView({block:"start"});
   }
   $("#q-next").addEventListener("click", () => { if (current.i + 1 < current.qs.length) { current.i++; renderQuestion(); } else finish(); });
 
@@ -742,7 +765,10 @@
     const r = { title: $("#r-title"), big: $("#r-big"), sub: $("#r-sub"), map: $("#r-map"), weak: $("#r-weak"), badge: $("#r-badge") };
     r.badge.innerHTML = ""; r.map.innerHTML = ""; r.weak.innerHTML = "";
     let cleared = false, next = null, stageForRetry = null;
-    if (current.kind === "diag") {
+    if (current.stage?.unit) {
+      ({cleared,next}=LP.finish(current,base,r));
+      stageForRetry=current.stage; $("#r-retry").style.display="";
+    } else if (current.kind === "diag") {
       const lvT = {}; current.qs.forEach(q => { const lv = levelOfQ(q); if (!lv) return; const x = lvT[lv] = lvT[lv] || { c: 0, t: 0 }; x.t++; if (!current.wrong.includes(q) && !unsure.includes(q)) x.c++; });
       const diag = { fields: current.fields, correct: current.correct, total: n, at: base.at };
       if (Object.keys(lvT).length) diag.levels = lvT;
@@ -816,7 +842,11 @@
       if (cleared && nx) { next = nx.chapter.id === st.chapter.id ? { stage: nx } : { chapter: nx.chapter }; $("#r-next").textContent = nx.chapter.id === st.chapter.id ? "次のステージへ →" : `第${nx.chapter.no}章へ →`; }
       stageForRetry = st; $("#r-retry").style.display = "";
     }
-    if (current.kind !== "review" && (current.hard.length || current.wrong.length)) r.weak.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:6px">間違えた問題と「むずかしかった」の印の問題は、マイページの「苦手克服」で解き直せます${unsure.length ? `（自信のない正解 ${unsure.length}問は、分野の点数に数えていません）` : ""}</div>`);
+    if (current.kind !== "review" && (current.hard.length || current.wrong.length)) r.weak.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:6px">間違えた問題と「むずかしかった」の印の問題は、マイページの「苦手克服」で解き直せます${unsure.length && (!current.stage?.unit || current.stage.phase==="C") ? `（自信のない正解 ${unsure.length}問は、分野の点数に数えていません）` : ""}</div>`);
+    for(const key of new Set(current.wrong.map(q=>q.guide).filter(Boolean))) {
+      const link=el("button","btn secondary",esc(LP.stages[key].unit.title)+"を基本から練習する");
+      link.type="button"; link.onclick=()=>startStage(key); r.weak.appendChild(link);
+    }
     $("#r-next").style.display = next ? "" : "none";
     $("#r-next").onclick = () => next.review ? startReview() : next.stage ? startStage(next.stage.id) : openChapter(next.chapter.id);
     if (current.kind !== "exam" && current.kind !== "check" && current.kind !== "review") $("#r-retry").onclick = () => stageForRetry && startStage(stageForRetry.id);
@@ -904,14 +934,14 @@
   /* ---------- マイページ（ログイン後のトップ）：得意・苦手をグラフで ---------- */
   /* 分野の点＝その分野の章で挑戦したステージの最高正答率の平均。まだ無ければ実力診断の正答率 */
   function fieldScore(fid) {
-    const ids = stagesFlat.filter(st => st.chapter.field === fid).map(st => st.id).filter(id => Store.stage(id));
+    const ids = scoredStages.filter(st => st.chapter.field === fid).map(st => st.id).filter(id => Store.stage(id));
     if (ids.length) return ids.reduce((a, id) => { const r = Store.stage(id); return a + (r.bestSure != null ? r.bestSure : r.best || 0); }, 0) / ids.length;
     const s0 = Store.load(); const d = [s0.diag].concat(Object.values(s0.diagT || {})).find(x => x && x.fields && x.fields[fid]); const v = d && d.fields[fid];
     return v && v.t ? v.c / v.t : null;
   }
   /* 直近の点：その分野で挑戦したステージの、いちばん最近の回の点の平均（記録のないステージは最高点で代える） */
   function lastScore(fid) {
-    const recs = stagesFlat.filter(st => st.chapter.field === fid).map(st => Store.stage(st.id)).filter(Boolean);
+    const recs = scoredStages.filter(st => st.chapter.field === fid).map(st => Store.stage(st.id)).filter(Boolean);
     if (!recs.length) return null;
     const known = recs.filter(r => r.lastSure != null); // 直近の「自信あり」の根拠がない旧い記録は数えない（未記録）。0点は0点として数える
     return known.length ? known.reduce((a, r) => a + r.lastSure, 0) / known.length : null;
@@ -941,7 +971,7 @@
   /* 分野ごとの点数（100点満点）。点数＝その分野で挑戦したステージの最高正答率の平均。人どうしで比べられるように数字で出す */
   function scoreList(fields) {
     const rows = fields.map(f => {
-      const v = fieldScore(f.id), all = stagesFlat.filter(st => st.chapter.field === f.id), done = all.filter(st => Store.stage(st.id)).length, p = v == null ? null : Math.round(v * 100);
+      const v = fieldScore(f.id), all = scoredStages.filter(st => st.chapter.field === f.id), done = all.filter(st => Store.stage(st.id)).length, p = v == null ? null : Math.round(v * 100);
       const lv = lastScore(f.id), lp = lv == null ? null : Math.round(lv * 100), fromDiag = p != null && !done;
       return `<div class="mp-score"><span class="mp-score-name" title="${esc(f.name)}">${esc(f.name)}</span><div class="fb-bar"><i class="${p == null ? "" : tone(p)}" style="width:${p || 0}%"></i></div><b>${p == null ? "—" : p + "点"}</b><small class="muted">${fromDiag ? "実力チェックの参考" : `${done}/${all.length}ステージ`}${lp != null && lp < p ? `・直近${lp}点` : ""}</small></div>`;
     });
@@ -951,7 +981,10 @@
   function renderMyPage(host) {
     if (!host) return;
     const s = Store.load();
-    const tile = (label, t) => { const l = trackStages(t), n = l.filter(x => isCleared(x.id)).length, p = pct(n, l.length); return `<div class="mp-tile"><span>${esc(label)}</span><b>${p}<small>%</small></b><div class="fb-bar"><i class="ok" style="width:${p}%"></i></div><small class="muted">${n}/${l.length} ステージ</small></div>`; };
+    const tile = (label, t) => { const l = trackStages(t), n = l.filter(x => isCleared(x.id)).length;
+      const units=chaptersOf(t).flatMap(LP.units), complete=chaptersOf(t).reduce((a,c)=>a+LP.count(c),0);
+      const p = units.length ? pct(complete,units.length) : pct(n, l.length);
+      return `<div class="mp-tile"><span>${esc(label)}</span><b>${p}<small>%</small></b><div class="fb-bar"><i class="ok" style="width:${p}%"></i></div><small class="muted">${units.length ? `${complete}/${units.length} 単元<br>発展 ` : ""}${n}/${l.length} ステージ</small></div>`; };
     const insF = INS.fields || [];
     const has = fs => fs.some(f => fieldScore(f.id) != null);
     const chart = (title, fs) => `<div class="mp-chart"><h3>${esc(title)}</h3>${radar(fs)}${scoreList(fs)}${strongWeak(fs)}</div>`;

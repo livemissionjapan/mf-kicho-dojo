@@ -14,10 +14,22 @@
   const TRACKS = [{ id: "keiri", name: "記帳・決算の道", chapters: C.chapters }];
   if (I && I.chapters) TRACKS.push({ id: "inshoku", name: I.name || "キリモリ", chapters: I.chapters });
   [window.SHIKIN, window.ZAIMU].forEach(x => { if (x && x.chapters && x.chapters.length) TRACKS.push({ id: x.track, name: x.name, chapters: x.chapters }); });
+  // 元の章構成やログは変更せず、確認問題だけを集計の対象に加える。
+  TRACKS.forEach(t => {
+    const path = t.chapters.filter(ch => window.LearningPath.units(ch).length).map(ch => ({
+      ...ch, name: "ステップ学習・" + ch.name, no: "新" + ch.no,
+      stages: window.LearningPath.units(ch).map(u => window.LearningPath.stages[u.id+"-C"])
+    }));
+    t.chapters = t.chapters.concat(path);
+  });
   const stageInfo = {};
   TRACKS.forEach(t => t.chapters.forEach(ch => { if (ch.check) stageInfo[ch.check.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no} ${ch.check.name}`, check: true }; }));
   TRACKS.forEach(t => t.chapters.forEach(ch => ch.stages.forEach((st, i) => { stageInfo[st.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no}-${i + 1} ${st.name}` }; })));
-  const trackStages = tid => TRACKS.find(t => t.id === tid).chapters.flatMap(ch => ch.stages.map(s => s.id));
+  const trackStages = tid => {
+    const chapters = TRACKS.find(t=>t.id===tid).chapters;
+    const standard = chapters.filter(ch=>ch.stages[0]?.unit);
+    return (standard.length ? standard : chapters).flatMap(ch=>ch.stages.map(s=>s.id));
+  };
 
   let token = ""; try { token = sessionStorage.getItem(TKEY) || ""; } catch (e) { }
   let D = null, tab = "overview", person = null;
@@ -188,7 +200,7 @@
   const rightText = q => answerText(q, q.type === "order" ? (q.items || []).map((_, i) => i) : q.answer);
   function ansOf(l) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } return (f && f._ans) || {}; }
   const fieldFull = id => { const f = C.fields.find(x => x.id === id) || [I, window.SHIKIN, window.ZAIMU].filter(Boolean).flatMap(x => x.fields || []).find(x => x.id === id); return f ? f.name : id; };
-  const logLabel = l => l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : l.stage === "review" ? "苦手克服（解き直し）" : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName);
+  const logLabel = l => l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : l.stage === "review" ? (l.stageName || "苦手克服（解き直し）") : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName);
   const qBtn = (id, q, p) => `<button type="button" class="link adm-qlink" data-adm-q="${esc(id)}"${p ? ` data-adm-p="${esc(p.name)}"` : ""}>${esc(q ? q.stem : id)}</button>`;
   const ansSpan = (r, me, bad) => `<span class="adm-ans"><span class="ok">正解：${esc(r)}</span>${me != null ? `<span class="${bad ? "ng" : ""}">本人：${esc(me)}</span>` : ""}</span>`;
   function ansLine(q, p, kind) {

@@ -499,9 +499,15 @@
     setupStageDiagram(st.diagram);
     renderQuestion(); show("stage");
   }
-  function startCheck(chId) {
+  function startCheck(chId, skipStory) {
     const ch = ALLCH.find(c => c.id === chId), ck = ch && ch.check, qs = ck ? qByStage[ck.id] || [] : [];
     if (!qs.length) { toast("理解度チェックは準備中です"); return; }
+    /* 初めてチェックを開いたとき：その前のスタッフのやり取り（2026-12-14）。「チェックを始める」で問題へ */
+    const kst = storyOf(trackOf(ch)), kcs = kst && (kst.chapters || {})[ch.id];
+    if (!skipStory && kcs && kcs.check && kcs.check.before && !seen("ckb-" + ch.id)) {
+      markSeen("ckb-" + ch.id);
+      return playScene({ story: kst, lines: kcs.check.before, part: kcs.part, title: `第${ch.no}章　理解度チェック`, endLabel: "チェックを始める", done: byPop => { if (!byPop) startCheck(chId, true); } });
+    }
     current = { kind: "check", chapter: ch, stage: { id: ck.id, name: ck.name, pass: ck.pass }, qs: qs.slice(), i: 0, correct: 0, wrong: [], hard: [], fields: {}, started: Date.now(), answered: false };
     $("#st-title").textContent = `第${ch.no}章　${ck.name}`;
     $("#st-aim").textContent = `「${ch.name}」をどこまで分かったかを確かめます。${Math.round(ck.pass * 100)}%以上で章クリア`;
@@ -741,7 +747,7 @@
     const sureRate = n ? sure / n : 0;
     const r = { title: $("#r-title"), big: $("#r-big"), sub: $("#r-sub"), map: $("#r-map"), weak: $("#r-weak"), badge: $("#r-badge") };
     r.badge.innerHTML = ""; r.map.innerHTML = ""; r.weak.innerHTML = "";
-    let cleared = false, next = null, stageForRetry = null;
+    let cleared = false, next = null, stageForRetry = null, ckPraise = null;
     if (current.kind === "diag") {
       const lvT = {}; current.qs.forEach(q => { const lv = levelOfQ(q); if (!lv) return; const x = lvT[lv] = lvT[lv] || { c: 0, t: 0 }; x.t++; if (!current.wrong.includes(q) && !unsure.includes(q)) x.c++; });
       const diag = { fields: current.fields, correct: current.correct, total: n, at: base.at };
@@ -770,8 +776,9 @@
       $("#r-retry").style.display = "none";
     } else if (current.kind === "check") {
       const ch = current.chapter, ck = ch.check; cleared = rate >= ck.pass - 1e-9;
-      const wasDone = chapterDone(ch);
+      const wasDone = chapterDone(ch), ckWas = isCleared(ck.id);
       const weak = [...new Set(current.wrong.map(q => (fieldOf(qField(q)) || {}).name).filter(Boolean))];
+      if (cleared && !ckWas) ckPraise = ch; // 初めてクリア：仲間がほめる場面を出す
       Store.recordStage(ck.id, { rate, sure: sureRate, cleared, weak, log: { ...base, chapter: ch.id, chapterName: ch.name, stage: ck.id, stageName: ck.name, cleared, weak: weak.join(";") } });
       r.title.textContent = cleared ? "章クリア！" : "もう少し";
       r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = cleared ? "var(--ok)" : "var(--ng)";
@@ -825,13 +832,19 @@
     $("#r-send").textContent = Sheet.enabled ? "送信中…" : "（記録先の設定なし・この端末にのみ保存）";
     show("result");
     if (cleared) confetti();
-    if (chBefore && !chWasDone && chapterDone(chBefore)) {
+    const chEnded = chBefore && !chWasDone && chapterDone(chBefore);
+    const endScenes = delay => {
+      if (!chEnded) return;
       const fst = storyOf(trackOf(chBefore)), fcs = fst && (fst.chapters || {})[chBefore.id];
       const tr = trackOf(chBefore), last = fst && fst.epilogue && !seen("epilogue") && chaptersOf(tr).every(chapterDone);
       const epi = () => last && $("#result").classList.contains("active") && playEpilogue(fst);
-      if (fcs && fcs.outro) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: fst, lines: fcs.outro, part: fcs.part, title: fcs.title + "（結末）", endLabel: last ? "エピローグへ" : "閉じる", done: () => setTimeout(epi, 400) }), 900);
-      else if (last) setTimeout(epi, 900);
-    }
+      if (fcs && fcs.outro) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: fst, lines: fcs.outro, part: fcs.part, title: fcs.title + "（結末）", endLabel: last ? "エピローグへ" : "閉じる", done: () => setTimeout(epi, 400) }), delay);
+      else if (last) setTimeout(epi, delay);
+    };
+    /* 理解度チェックを初めてクリア：仲間が成長をほめる場面（2026-12-14）→ 章の結末 */
+    const pst = ckPraise && storyOf(trackOf(ckPraise)), pcs = pst && (pst.chapters || {})[ckPraise.id];
+    if (pcs && pcs.check && pcs.check.clear) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: pst, lines: pcs.check.clear, part: pcs.part, title: `第${ckPraise.no}章　クリア！`, endLabel: chEnded && pcs.outro ? "章の結末へ" : "閉じる", done: byPop => { if (!byPop) endScenes(400); } }), 900);
+    else endScenes(900);
     const res = await Sheet.flush();
     $("#r-send").textContent = !Sheet.enabled ? "（記録先の設定なし・この端末にのみ保存）" : res.pin ? rejectMsg(res.reason) : res.sent && !res.pending ? `記録しました（${res.sent}件）` : (Store.syncState().code === "save-failed" ? "この端末に保存できていません。このタブを閉じる前に、通信できる場所で「再送」を押してください" : `送信待ち ${res.pending || 0}件。通信できたら自動で送ります`);
     renderHomeQuiet();

@@ -60,15 +60,15 @@ footer{font-size:12px;color:var(--muted);margin-top:24px;text-align:center}
 
   <div class="card">
     <h2>ステージのクリア条件</h2>
-    <p>基本、練習、確認、復習を各5問ずつ順に解きます。20問すべてに答え、ヒントなしの確認で4問以上正解すると次のステージが開きます。確認の正解が3問以下なら、復習の後で確認だけ再挑戦します。</p>
-    <p>章内のステージをすべてクリアすると章修了。全章でコース修了です。記帳・決算では修了後に卒業試験があります。発展問題は任意です。キリモリには独自の進め方があります。</p>
+    <p>基本 → 練習 → 確認 → 復習と進みます。どのステージも5問中4問以上正解で次へ。3問以下なら、その5問にもう一度挑戦します。章の地図では、クリアしたステージの丸が緑になります。</p>
+    <p>章の全ステージをクリアすると「理解度チェック」が開きます。10問中8問以上正解で章クリアとなり、バッジを獲得します。全章でコース修了です。記帳・決算では修了後に卒業試験があります。発展問題は任意です。キリモリには独自の進め方があります。</p>
   </div>
   <div id="courses"></div>
   <script src="data/path-map.js?v=20261214-3"></script>
   <script>
   for (const [prefix,title] of [["c","記帳・決算"],["k","資金繰り"],["z","財務"]]) {
     const list=Object.entries(PATH_MAP).filter(([id])=>id.startsWith(prefix));
-    document.querySelector("#courses").insertAdjacentHTML("beforeend",`<div class="card"><h2>${title}　全${list.length}章</h2><div class="grid">${list.map(([id,c])=>`<div><b>${id.slice(1)}　${c.name}</b>${c.steps.length}ステージ　${c.steps.length*20}問</div>`).join("")}</div></div>`);
+    document.querySelector("#courses").insertAdjacentHTML("beforeend",`<div class="card"><h2>${title}　全${list.length}章</h2><div class="grid">${list.map(([id,c])=>`<div><b>${id.slice(1)}　${c.name}</b>${c.steps.length*4}ステージ　${c.steps.length*20}問</div>`).join("")}</div></div>`);
   }
   </script>
 

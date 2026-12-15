@@ -65,3 +65,32 @@ test("画面：初めての理解度チェックでやり取り → 問題。ク
   assert.equal(await page.$("#scene-ov"), null, "2回目は出ない");
   assert.deepEqual(errs, []);
 });
+
+/* 2026-12-15 石島さんの依頼：章の最後のステージをクリアしたら、次の章ではなく、必ずその章の理解度チェックへ進む */
+test("画面：章の最後のステージをクリアすると「次へ」は理解度チェック。チェックを通すと次の章へ", { timeout: 120000 }, async t => {
+  const s = await start(); s.props.SELF_REGISTER = "1";
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+  t.after(async () => { await browser.close(); await s.close(); });
+  const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+  const errs = []; page.on("pageerror", e => errs.push(e.message));
+  await page.goto(s.url);
+  await page.fill("#name-input", "hanako@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go");
+  await page.waitForSelector("#track.active");
+  await page.click("#go-inshoku"); await page.waitForSelector("#home.active");
+  await page.evaluate(() => { for (const k of ["prologue", "cast", "ckb-h1"]) localStorage.setItem("kirimori_seen_" + k, "1"); for (let n = 0; n < 5; n++) { const k = document.querySelector("#scene-ov .scene-skip, #scene-ov .cast-go"); if (!k) break; k.click(); } });
+  const clearStage = async id => {
+    await page.evaluate(id => window.KichoDojo.startStage(id), id);
+    await page.waitForSelector("#stage.active");
+    await page.evaluate(() => { for (let n = 0; n < 5; n++) { const k = document.querySelector("#scene-ov .scene-skip"); if (!k) break; k.click(); } });
+    await page.evaluate(() => { const c = window.KichoDojo.current; c.correct = c.qs.length; c.i = c.qs.length - 1; c.answered = true; const nx = document.querySelector("#q-next"); nx.style.display = ""; nx.click(); });
+    await page.waitForSelector("#result.active");
+    await page.evaluate(() => { for (let n = 0; n < 5; n++) { const k = document.querySelector("#scene-ov .scene-skip"); if (!k) break; k.click(); } });
+  };
+  const ids = await page.evaluate(() => window.KichoDojo.stagesOf("h1"));
+  for (const id of ids) await clearStage(id);
+  assert.match(await page.textContent("#r-next"), /理解度チェック/, "最後のステージのあとは理解度チェックへ");
+  await page.click("#r-next");
+  await page.waitForSelector("#stage.active");
+  assert.equal(await page.evaluate(() => window.KichoDojo.current.kind), "check");
+  assert.deepEqual(errs, []);
+});

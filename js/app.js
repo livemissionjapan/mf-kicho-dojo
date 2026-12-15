@@ -874,7 +874,10 @@
       if (!LP.units(st.chapter).length && cleared && !wasDone && chapterDone(st.chapter)) r.badge.innerHTML = `<div class="fb good"><div class="ttl">第${st.chapter.no}章「${esc(st.chapter.name)}」のバッジを獲得</div></div>`;
       let nx = stagesFlat[stagesFlat.findIndex(x => x.id === st.id) + 1];
       if (nx && trackOf(nx.chapter) !== trackOf(st.chapter)) nx = null;
-      if (cleared && nx) { next = nx.chapter.id === st.chapter.id ? { stage: nx } : { chapter: nx.chapter }; $("#r-next").textContent = nx.chapter.id === st.chapter.id ? "次のステージへ →" : `第${nx.chapter.no}章へ →`; }
+      /* 章の最後のステージをクリア：理解度チェックが残っていれば、次の章ではなく必ずチェックへ（2026-12-15 石島さんの依頼） */
+      const ckSt = st.chapter.check, ckLeft = ckSt && (qByStage[ckSt.id] || []).length && !isCleared(ckSt.id);
+      if (cleared && ckLeft && (!nx || nx.chapter.id !== st.chapter.id)) { next = { check: st.chapter }; $("#r-next").textContent = `第${st.chapter.no}章の理解度チェックへ →`; }
+      else if (cleared && nx) { next = nx.chapter.id === st.chapter.id ? { stage: nx } : { chapter: nx.chapter }; $("#r-next").textContent = nx.chapter.id === st.chapter.id ? "次のステージへ →" : `第${nx.chapter.no}章へ →`; }
       stageForRetry = st; $("#r-retry").style.display = "";
     }
     if (current.kind !== "review" && (current.hard.length || current.wrong.length)) r.weak.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:6px">間違えた問題と「むずかしかった」の印の問題は、マイページの「苦手克服」で解き直せます${unsure.length && !current.stage?.unit ? `（自信のない正解 ${unsure.length}問は、分野の点数に数えていません）` : ""}</div>`);
@@ -889,7 +892,7 @@
       $("#r-next").textContent="コースのマップへ →";
     }
     $("#r-next").style.display = next ? "" : "none";
-    $("#r-next").onclick = () => next.home ? renderHome(next.home) : next.review ? startReview() : next.stage ? startStage(next.stage.id) : openChapter(next.chapter.id);
+    $("#r-next").onclick = () => next.home ? renderHome(next.home) : next.review ? startReview() : next.check ? startCheck(next.check.id) : next.stage ? startStage(next.stage.id) : openChapter(next.chapter.id);
     if (current.kind !== "exam" && current.kind !== "check" && current.kind !== "review") $("#r-retry").onclick = () => stageForRetry && startStage(stageForRetry.id);
     $("#r-chapter").onclick = () => current.kind === "review" ? showMarkList() : (current.kind === "diag" || current.kind === "exam") ? renderHome(current.track || "keiri") : openChapter(current.chapter.id);
     $("#r-chapter").textContent = current.kind === "review" ? "苦手克服の一覧へ" : (current.kind === "diag" || current.kind === "exam") ? "マップへ" : "章に戻る";
@@ -1046,7 +1049,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

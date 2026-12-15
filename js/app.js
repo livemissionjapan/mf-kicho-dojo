@@ -101,17 +101,17 @@
     document.body.appendChild(ov);
     const close = byPop => { ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); };
     const onKey = e => { if (e.key === "Escape") close(); };
-    $(".scene-skip", ov).addEventListener("click", () => close()); $(".cast-go", ov).addEventListener("click", () => close());
+    $(".scene-skip", ov).addEventListener("click", () => close()); $(".cast-go", ov).addEventListener("click", () => { close(); if (o.onGo) setTimeout(o.onGo, 350); });
     const sb = $(".cast-story", ov); if (sb) sb.addEventListener("click", () => { close(); setTimeout(() => playProlog(st, false), 350); });
     document.addEventListener("keydown", onKey);
     sceneOpened(close);
     $(".cast-go", ov).focus({ preventScroll: true });
   }
   /* はじめにの物語。first のときは、閉じたら（戻るで閉じたとき以外）登場人物の紹介へ */
-  function playProlog(st, first) {
+  function playProlog(st, first, onGo) {
     markSeen("prologue");
     playScene({ story: st, lines: st.prologue, title: "マル食堂へ、ようこそ", img: "cast-all", endLabel: first ? "つぎへ：登場人物" : "閉じる",
-      done: byPop => { if (first && !byPop && !seen("cast")) { markSeen("cast"); setTimeout(() => { if (!$("#scene-ov")) showCast({ story: st, first: true }); }, 350); } } });
+      done: byPop => { if (first && !byPop && !seen("cast")) { markSeen("cast"); setTimeout(() => { if (!$("#scene-ov")) showCast({ story: st, first: true, onGo }); }, 350); } } });
   }
   const seenKey = id => "kirimori_seen_" + id;
   const seen = id => { try { return localStorage.getItem(seenKey(id)) === "1"; } catch (e) { return true; } };
@@ -128,6 +128,7 @@
     const allDone = !!(st.epilogue && chaptersOf(t).length && chaptersOf(t).every(chapterDone));
     const shops = names.map((nm, i) => `<li class="${i < n ? "open" : ""}"><span class="shop-ic" aria-hidden="true">${i < n ? "●" : "○"}</span><span>${esc(nm)}</span></li>`).join("");
     return `<div class="story-card"><div class="sc-top"><div><div class="sc-co">${esc(st.company)}</div><div class="sc-n">いま <b>${n}</b> 店舗<span class="muted">／めざすは ${st.stores.goal} 店舗</span></div></div>${allDone ? '<button class="d-btn" id="sc-epilogue" type="button">エピローグを見る</button>' : ""}</div>
+      ${pic(st.stores.img || "h1", "sc-pic")}
       <ol class="shops">${shops}</ol>
       <button class="btn secondary block sc-about" id="sc-about" type="button"><span class="sc-faces" aria-hidden="true">${Object.keys(st.cast).map(id => `<img src="img/face-${esc(id)}.jpg" alt="">`).join("")}</span><span>マル食堂について知る<small>物語のはじまりと、登場人物${Object.keys(st.cast).length}人</small></span></button></div>`;
   }
@@ -236,6 +237,10 @@
   }
   function remember(view) {
     if (/^#(admin|owner)$/.test(location.hash) || NAV_VIEWS.indexOf(view) < 0) return;
+    if (window.KD_STAY_ON_TRACK && view === "track" && loggedIn() && !navRestoring) { // 一番下に「床」を置き、その上にマイページを積む
+      const h0 = history.state; // 一番下（ログイン直後）のときだけ。管理画面など、ほかの画面の履歴の上では置かない
+      if ((!h0 && !navStack.length) || (h0 && h0.kd && h0.n === 0 && (h0.v === "name" || navStack.length <= 1))) { navWrite(Object.assign(navSnap("track"), { floor: 1 }), false); navWrite(navSnap("track"), true); return; }
+    }
     const st = navSnap(view); if (!st) return;
     const h = history.state && history.state.kd ? history.state : null;
     if (navRestoring || !h || view === "name" || h.v === "name" || (view === "result" && h.v === "stage") || (navKey(h) === navKey(st) && !h.scene)) return navWrite(st, false);
@@ -291,6 +296,7 @@
     }
     navRestoring = true; navGuardUntil = Date.now() + 800;
     try { renderState(st); } finally { navRestoring = false; }
+    if (window.KD_STAY_ON_TRACK && st && st.kd && st.floor && loggedIn()) navWrite(navSnap("track"), true); // 床まで戻った：マイページを積み直す（外へ出ない）
   });
   window.addEventListener("kd:save-failed", () => toast("この端末に記録を保存できませんでした。空き容量やプライベートモードをご確認ください（記録はサーバーにも送っています）"));
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2400); }
@@ -886,7 +892,7 @@
       if (!LP.units(st.chapter).length && cleared && !wasDone && chapterDone(st.chapter)) r.badge.innerHTML = `<div class="fb good"><div class="ttl">第${st.chapter.no}章「${esc(st.chapter.name)}」のバッジを獲得</div></div>`;
       let nx = stagesFlat[stagesFlat.findIndex(x => x.id === st.id) + 1];
       if (nx && trackOf(nx.chapter) !== trackOf(st.chapter)) nx = null;
-      /* 章の最後のステージをクリア：理解度チェックが残っていれば、次の章ではなく必ずチェックへ（2026-12-15 石島さんの依頼） */
+      /* 章の最後のステージをクリア：理解度チェックが残っていれば、次の章ではなく必ずチェックへ（2026-12-15 の依頼） */
       const ckSt = st.chapter.check, ckLeft = ckSt && (qByStage[ckSt.id] || []).length && !isCleared(ckSt.id);
       if (cleared && ckLeft && (!nx || nx.chapter.id !== st.chapter.id)) { next = { check: st.chapter }; $("#r-next").textContent = `第${st.chapter.no}章の理解度チェックへ →`; }
       else if (cleared && nx) { next = nx.chapter.id === st.chapter.id ? { stage: nx } : { chapter: nx.chapter }; $("#r-next").textContent = nx.chapter.id === st.chapter.id ? "次のステージへ →" : `第${nx.chapter.no}章へ →`; }
@@ -1043,9 +1049,9 @@
     const vals = fields.map(f => fieldScore(f.id)).filter(v => v != null), avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100) : null;
     return `<div class="mp-total">総合 <b>${avg == null ? "—" : avg}</b>点<small class="muted">／100点</small></div><div class="mp-scores">${rows.join("")}</div><p class="muted mp-score-note">点数は、その分野で挑戦したステージの最高正答率の平均です（「むずかしかった」を付けた正解＝たまたま当たった分は数えません）。右の数字は、挑戦したステージの数（その分野の全ステージ中）。最高点より直近の点が低い分野は「直近◯点」も出します（前にできたのに、いま忘れかけているところ）。ステージをまだ解いていない分野は、実力チェックの結果を参考に出します。</p>`;
   }
-  function renderMyPage(host) {
+  function renderMyPage(host, opt) {
     LP.migrate();
-    if (!host) return;
+    if (!host) return; opt = opt || {};
     const s = Store.load();
     const tile = (label, t) => { const l = trackStages(t), n = l.filter(x => isCleared(x.id)).length;
       const chapters=chaptersOf(t), badges=chapters.filter(chapterDone).length;
@@ -1059,13 +1065,13 @@
     host.innerHTML = `
       <div class="mp-tiles">${tile(TRACK_NAME.keiri, "keiri")}${XT.map(x => tile(TRACK_NAME[x.track], x.track)).join("")}${(() => { const n = weakItems().length; return `<button class="mp-tile mp-mark" id="mp-weak" data-marks="hard" type="button"><span>苦手克服</span><b>${n}<small>問</small></b><small class="muted">${n ? "解き直す →" : "まだありません"}</small></button>`; })()}</div>
       ${charts ? `<div class="mp-charts">${charts}</div>`
-        : `<div class="mp-empty"><p class="muted">まだ記録がありません。最初のステージをクリアすると、ここに進み具合と得意・苦手のグラフが出ます。${DIAG}を受けると、全分野の得意・苦手が一度に分かります。</p><button class="btn" id="mp-diag" type="button">${DIAG}を受ける</button></div>`}`;
+        : `<div class="mp-empty"><p class="muted">まだ記録がありません。最初のステージをクリアすると、ここに進み具合と得意・苦手のグラフが出ます。${opt.noDiag ? "" : `${DIAG}を受けると、全分野の得意・苦手が一度に分かります。`}</p>${opt.noDiag ? "" : `<button class="btn" id="mp-diag" type="button">${DIAG}を受ける</button>`}</div>`}`;
     const b = host.querySelector("#mp-diag"); if (b) b.addEventListener("click", () => startDiag());
     host.querySelectorAll("[data-marks]").forEach(x => x.addEventListener("click", () => showMarkList()));
   }
 
   /* 検証用フック */
-  window.KichoDojo = { stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { playProlog, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

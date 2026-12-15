@@ -605,3 +605,5 @@ body{line-height:1.7}
 
 /* 新しい名前の確認（ログイン画面） */
 .confirm-new{display:block;line-height:1.7}.confirm-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+/* 店のカードの絵（2026-12-15） */
+.story-card .sc-pic{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;margin:10px 0 6px}

@@ -14,22 +14,28 @@
   const TRACKS = [{ id: "keiri", name: "記帳・決算の道", chapters: C.chapters }];
   if (I && I.chapters) TRACKS.push({ id: "inshoku", name: I.name || "キリモリ", chapters: I.chapters });
   [window.SHIKIN, window.ZAIMU].forEach(x => { if (x && x.chapters && x.chapters.length) TRACKS.push({ id: x.track, name: x.name, chapters: x.chapters }); });
-  // 元の章構成やログは変更せず、20問を終えた時点で確認の成績を集計する。
+  // 標準ルートの進捗は各5問のステージと章末チェックで数える。旧章の履歴も閲覧できるように残す。
+  const LP = window.LearningPath, stageInfo = {}, oldConfirmation = new Map();
+  const progressStages = [];
   TRACKS.forEach(t => {
-    const path = t.chapters.filter(ch => window.LearningPath.units(ch).length).map(ch => ({
-      ...ch, name: window.LearningPath.info(ch).name, no: ch.no,
-      stages: window.LearningPath.units(ch).map(u => window.LearningPath.stages[u.id])
-    }));
-    if(path.length) t.chapters = path.concat(t.chapters.map(ch=>({...ch,no:"旧"+ch.no})));
+    const path = t.chapters.filter(ch => LP.units(ch).length).map(ch => {
+      const check = LP.check(ch), stages = [...LP.list(ch), check];
+      for (const st of stages) if (st.phase === "C") oldConfirmation.set(st.unit.id, st.id);
+      progressStages.push(...stages);
+      return { ...ch, name: LP.info(ch).name, path: true, stages, check };
+    });
+    t.ids = (path.length ? path : t.chapters).flatMap(ch => ch.stages.map(st => st.id));
+    if (path.length) t.chapters = path.concat(t.chapters.map(ch => ({ ...ch, no: "旧" + ch.no })));
+    t.chapters.forEach(ch => {
+      const prefix = (({ inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || "") + ch.no;
+      ch.stages.forEach((st, i) => {
+        stageInfo[st.id] = { track: t.id, chapter: ch, field: st.field || ch.field, label: `${prefix}-${i + 1} ${st.name}` };
+      });
+      if (ch.check) stageInfo[ch.check.id] = { track: t.id, chapter: ch, label: `${prefix}章 ${ch.check.name}`, check: true };
+    });
   });
-  const stageInfo = {};
-  TRACKS.forEach(t => t.chapters.forEach(ch => { if (ch.check) stageInfo[ch.check.id] = { track: t.id, chapter: ch, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no} ${ch.check.name}`, check: true }; }));
-  TRACKS.forEach(t => t.chapters.forEach(ch => ch.stages.forEach((st, i) => { stageInfo[st.id] = { track: t.id, chapter: ch, field:st.field || ch.field, label: `${({ keiri: "", inshoku: "飲", shikin: "資", zaimu: "財" })[t.id] || ""}${ch.no}-${i + 1} ${st.name}` }; })));
-  const trackStages = tid => {
-    const chapters = TRACKS.find(t=>t.id===tid).chapters;
-    const standard = chapters.filter(ch=>ch.stages[0]?.unit);
-    return (standard.length ? standard : chapters).flatMap(ch=>ch.stages.map(s=>s.id));
-  };
+  // 旧20問版では確認5問だけが採点対象。履歴もそのステージだけにひも付ける。
+  const scoredId = l => oldConfirmation.get(l.stage) || l.stage;
 
   let token = ""; try { token = sessionStorage.getItem(TKEY) || ""; } catch (e) { }
   let D = null, tab = "overview", person = null;
@@ -157,7 +163,8 @@
       if (!p.first || l.at < p.first) p.first = l.at; if (!p.last || l.at > p.last) p.last = l.at;
       const mk = marksOf(l); mk.hard.forEach(x => bump(p.hard, x)); mk.wrong.forEach(x => bump(p.wrong, x));
       const an = ansOf(l); Object.keys(an).forEach(id => { if (!p.ansAt[id] || l.at >= p.ansAt[id]) { p.ans[id] = an[id]; p.ansAt[id] = l.at; } }); // 本人の最新の答え
-      if (!p.lastLog[l.stage] || l.at >= p.lastLog[l.stage].at) p.lastLog[l.stage] = l;
+      const id = scoredId(l);
+      if (!p.lastLog[id] || l.at >= p.lastLog[id].at) p.lastLog[id] = l;
       if (l.stage === "review") return; // 苦手克服の解き直し：印と間違いだけ数え、ステージの記録にはしない
       if (l.stage === "diag") { if (!p.diag || l.at > p.diag.at) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } p.diag = { at: l.at, rate: l.rate, correct: l.correct, total: l.total, fields: f }; } return; }
       if (l.stage.indexOf("diag-") === 0) { const tr = l.stage.slice(5), cur = p.diagT[tr]; if (!cur || l.at > cur.at) { let f = null; try { f = JSON.parse(l.fields || "null"); } catch (e) { } p.diagT[tr] = { at: l.at, rate: l.rate, correct: l.correct, total: l.total, fields: f }; } return; }
@@ -168,13 +175,26 @@
     });
     Object.values(people).forEach(p => {
       p.label = (p.user && p.user.display) || p.name;
-      p.track = {}; TRACKS.forEach(t => { const ids = trackStages(t.id); const n = ids.filter(id => p.stages[id] && p.stages[id].cleared).length; p.track[t.id] = { cleared: n, total: ids.length, rate: ids.length ? n / ids.length : 0 }; });
+      const raw = p.stages;
+      p.stages = { ...raw };
+      for (const st of progressStages) {
+        const record = LP.record(st, id => raw[id]);
+        if (record) p.stages[st.id] = record;
+      }
+      p.track = {};
+      TRACKS.forEach(t => {
+        const n = t.ids.filter(id => p.stages[id]?.cleared).length;
+        p.track[t.id] = { cleared: n, total: t.ids.length, rate: t.ids.length ? n / t.ids.length : 0 };
+      });
       p.status = p.user ? p.user.status : "（未登録）";
       p.next = nextStage(p);
     });
     return Object.assign({}, j, { logs, people: Object.values(people).sort((a, b) => (b.last || "").localeCompare(a.last || "")) });
   }
-  function nextStage(p) { for (const t of TRACKS) for (const ch of t.chapters) for (const st of ch.stages) if (!(p.stages[st.id] && p.stages[st.id].cleared) && p.stages[st.id]) return stageInfo[st.id].label + "（挑戦中）"; return ""; }
+  function nextStage(p) {
+    for (const t of TRACKS) for (const id of t.ids) if (p.stages[id] && !p.stages[id].cleared) return stageInfo[id].label + "（挑戦中）";
+    return "";
+  }
 
   /* ---------- 表示の部品 ---------- */
   const pct = x => Math.round((x || 0) * 100) + "%";
@@ -203,8 +223,10 @@
   }
   function ansOf(l) { return logFields(l)._ans || {}; }
   const fieldFull = id => { const f = C.fields.find(x => x.id === id) || [I, window.SHIKIN, window.ZAIMU].filter(Boolean).flatMap(x => x.fields || []).find(x => x.id === id); return f ? f.name : id; };
-  const logLabel = l => l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : l.stage === "review" ? (l.stageName || "苦手克服（解き直し）") : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName);
-  const qBtn = (id, q, p) => `<button type="button" class="link adm-qlink" data-adm-q="${esc(id)}"${p ? ` data-adm-p="${esc(p.name)}"` : ""}>${esc(q ? q.stem : id)}</button>`;
+  const logLabel = l => l.stage === "diag" ? "実力診断" : l.stage.indexOf("diag-") === 0 ? "実力診断（" + ((TRACKS.find(t => t.id === l.stage.slice(5)) || {}).name || "") + "）" : l.stage === "exam" ? "卒業試験" : l.stage === "review" ? (l.stageName || "苦手克服（解き直し）") :
+    oldConfirmation.has(l.stage) ? "旧20問版・確認5問　" + stageInfo[scoredId(l)].label : (stageInfo[l.stage] ? stageInfo[l.stage].label : l.stageName);
+  // 同じ問題がステージと章末で出るので、詳細も表示中の回の答えを使う。
+  const qBtn = (id, q, p, source, attempt) => `<button type="button" class="link adm-qlink" data-adm-q="${esc(id)}"${source ? ` data-adm-source="${esc(source)}"` : ""}${attempt != null ? ` data-adm-attempt="${attempt}"` : ""}${p ? ` data-adm-p="${esc(p.name)}"` : ""}>${esc(q ? q.stem : id)}</button>`;
   const ansSpan = (r, me, bad) => `<span class="adm-ans"><span class="ok">正解：${esc(r)}</span>${me != null ? `<span class="${bad ? "ng" : ""}">本人：${esc(me)}</span>` : ""}</span>`;
   function ansLine(q, p, kind) {
     const r = rightText(q), a = p.ans[q.id];
@@ -236,30 +258,42 @@
   /* 1回の挑戦：その回に間違えた問題・印の問題と、本人の答え */
   function attemptHtml(p, l) {
     const qm = qById(), mk = marksOf(l), an = ansOf(l);
-    const item = (id, wrong) => { const q = qm[id]; if (!q) return ""; const r = rightText(q), a = an[id]; return `<div class="adm-q"><b class="${wrong ? "ng" : "warn"}">${wrong ? "✗" : "△"}</b><span>${qBtn(id, q, p)}${ansSpan(r, a != null ? (a === r && !wrong ? "正解（自信なし）" : a) : wrong ? "（記録なし：12/12より前の挑戦）" : "正解（自信なし）", wrong)}</span></div>`; };
+    const item = (id, wrong) => { const q = qm[id]; if (!q) return ""; const r = rightText(q), a = an[id]; return `<div class="adm-q"><b class="${wrong ? "ng" : "warn"}">${wrong ? "✗" : "△"}</b><span>${qBtn(id, q, p, scoredId(l), p.logs.indexOf(l))}${ansSpan(r, a != null ? (a === r && !wrong ? "正解（自信なし）" : a) : wrong ? "（記録なし：12/12より前の挑戦）" : "正解（自信なし）", wrong)}</span></div>`; };
     const list = mk.wrong.map(id => item(id, true)).join("") + mk.hard.filter(id => !mk.wrong.includes(id)).map(id => item(id, false)).join("");
     return `<h2>${esc(logLabel(l))}</h2><p class="muted">${esc(p.label)}さん・${esc(l.at.slice(0, 16).replace("T", " "))}・${l.correct}/${l.total}問${l.cleared && l.stage.indexOf("diag") !== 0 ? "・合格" : ""}。✗＝間違い・△＝正解したが自信なし</p>` +
-      (list || `<p class="muted">${l.correct >= l.total ? "全問正解でした（自信のない印もありません）。" : "この回は、どの問題を間違えたかの記録がありません（12/12より前の挑戦）。"}</p>`);
+      (oldConfirmation.has(l.stage) ? "<p>正答数は確認5問の結果です。間違いと印は、この回に解いた全段階の記録です。</p>" : "") +
+      (list || `<p class="muted">${l.correct >= l.total ? (oldConfirmation.has(l.stage) ? "確認5問は全問正解でした。" : "全問正解でした（自信のない印もありません）。") : "この回は、どの問題を間違えたかの記録がありません（12/12より前の挑戦）。"}</p>`);
   }
   /* ステージの全問題：p があればその人の最新の結果、なければ会社全体で間違えた回数 */
   function stageHtml(id, p) {
-    const si = stageInfo[id], qs = (((window.KichoDojo && window.KichoDojo.qByStage) || {})[id] || QALL().filter(q => q.stage === id)).slice().sort((a, b) => a.id.localeCompare(b.id));
-    const l = p && p.lastLog[id], mk = l ? marksOf(l) : { wrong: [], hard: [] }, an = l ? ansOf(l) : {};
-    const team = {}; if (!p && D) D.logs.forEach(x => { if (x.stage === id) marksOf(x).wrong.forEach(q => team[q] = (team[q] || 0) + 1); });
-    const head = `<h2>${esc(si ? si.label : id)}</h2>${qs[0]?.phase?"<p>全20問を終えた後、確認5問の成績で判定します。再挑戦は確認のみです。</p>":""}<p class="muted">${p ? `${esc(p.label)}さん・${l ? `最新の挑戦 ${esc(l.at.slice(0, 10).replace(/-/g, "/"))}・${l.correct}/${l.total}問` : "まだ挑戦していません"}。✗＝間違い・△＝正解したが自信なし・○＝正解` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。"}。問題文を押すと、選択肢と解説が見られます。</p>`;
-    /* 挑戦の記録（2026-12-14）：その人がこのステージをやった回を全部、新しい順に（何回目・日時・正答・結果・時間）。ごまかしがきかないように */
-    const hist = p ? p.logs.filter(x => x.stage === id).sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
-    const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>結果</th></tr></thead><tbody>${hist.map((x, k) => `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${x.correct}/${x.total}・${x.cleared ? "クリア" : "未達"}${x.seconds ? "・" + mins(x.seconds) : ""}</td></tr>`).reverse().join("")}</tbody></table></div></div>` : "";
+    const si = stageInfo[id], qs = window.KichoDojo?.qByStage?.[id] || QALL().filter(q => q.stage === id);
+    const l = p?.lastLog[id], mk = l ? marksOf(l) : { wrong: [], hard: [] }, an = l ? ansOf(l) : {};
+    const team = {};
+    if (!p && D) D.logs.forEach(x => { if (scoredId(x) === id) marksOf(x).wrong.forEach(q => team[q] = (team[q] || 0) + 1); });
+    const rule = si?.chapter.path ? (si.check ? "10問中8問以上で合格。分野の点数には含めません。" : "5問中4問以上でクリア。") : "";
+    const carry = p?.stages[id]?.carried && (si.check || oldConfirmation.get(l?.stage) !== id) ? (si.check ? "旧版で章内の全単元に合格したため、章末チェックは免除です。" : "旧20問版から履修済みとして引き継ぎました。旧版ではこの段階の点数を記録していません。") : "";
+    const latest = l ? `最新の挑戦 ${esc(day(l.at))}・${oldConfirmation.has(l.stage) ? "旧版の確認 " : ""}${l.correct}/${l.total}問` : carry ? "" : "まだ挑戦していません。";
+    const guide = p ? `${esc(p.label)}さん・${carry}${latest}${l ? "。✗＝間違い・△＝正解したが自信なし・○＝正解。" : ""}` : "会社全体で、この問題を間違えた回数です（12/12からの記録）。";
+    const head = `<h2>${esc(si ? si.label : id)}</h2>${rule ? `<p>${rule}</p>` : ""}<p class="muted">${guide}問題文を押すと、選択肢と解説が見られます。</p>`;
+    const hist = p ? p.logs.filter(x => scoredId(x) === id).sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
+    const histHtml = hist.length ? `<div class="st-hist"><h3>挑戦の記録（${hist.length}回）</h3><div class="adm-table"><table><thead><tr><th>回</th><th>日時</th><th>結果</th></tr></thead><tbody>${hist.map((x, k) => {
+      const legacy = oldConfirmation.has(x.stage);
+      return `<tr><td>${k + 1}回目</td><td>${esc(jstT(x.at))}</td><td>${legacy ? "旧版の確認 " : ""}${x.correct}/${x.total}・${x.cleared ? "クリア" : "未達"}${x.seconds ? (legacy ? "・挑戦全体 " : "・") + mins(x.seconds) : ""}</td></tr>`;
+    }).reverse().join("")}</tbody></table></div></div>` : "";
+    // 誤答の内訳が欠けている古いログでは、無印の問題を正解と断定できない。
+    const known = l && qs.length === Number(l.total) && qs.filter(q => mk.wrong.includes(q.id)).length === l.total - l.correct;
     return head + histHtml + (qs.length ? qs.map((q, i) => {
       const w = mk.wrong.includes(q.id), h = mk.hard.includes(q.id), a = an[q.id];
-      const mark = p ? (!l || (q.phase && q.phase!=="C" && logFields(l)._pathTotal===5) ? "—" : w ? "✗" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");
-      return `<div class="adm-q"><b class="${w || (!p && team[q.id]) ? "ng" : h ? "warn" : ""}">${mark}</b><span>${i + 1}. ${q.phase?window.LearningPath.phases[q.phase]+"　":""}${qBtn(q.id, q, p)}${ansSpan(rightText(q), p && a != null ? a : null, w)}</span></div>`;
+      const mark = p ? (w ? "✗" : !known ? "—" : h ? "△" : "○") : (team[q.id] ? `✗${team[q.id]}回` : "—");
+      return `<div class="adm-q"><b class="${w || (!p && team[q.id]) ? "ng" : h ? "warn" : ""}">${mark}</b><span>${i + 1}. ${qBtn(q.id, q, p, id)}${ansSpan(rightText(q), p && a != null ? a : null, w)}</span></div>`;
     }).join("") : '<p class="muted">このステージの問題が見つかりません</p>');
   }
   /* 問題の中身：問題文・選択肢（✓正解・✗本人）・解説 */
-  function qHtml(id, p) {
+  function qHtml(id, p, source, attempt) {
     const q = qById()[id]; if (!q) return `<p class="muted">この問題は見つかりません（${esc(id)}）</p>`;
-    const si = stageInfo[q.stage], a = p ? p.ans[id] : null, r = rightText(q), who = p ? `${esc(p.label)}さんの答え` : "";
+    const si = stageInfo[source] || stageInfo[q.stage];
+    const log = attempt != null ? p?.logs[attempt] : p?.lastLog[source];
+    const a = source ? ansOf(log)[id] : p?.ans[id], r = rightText(q), who = p ? `${esc(p.label)}さんの答え` : "";
     let body;
     if (q.choices && typeof q.answer === "number") body = `<ol class="adm-choices">${q.choices.map((c, i) => { const ok = i === q.answer, me = a != null && a === String(c); return `<li class="${ok ? "ok" : me ? "ng" : ""}">${ok ? "✓ " : me ? "✗ " : ""}${esc(c)}${ok ? " <small>正解</small>" : ""}${me ? ` <small>${who}</small>` : ""}</li>`; }).join("")}</ol>`;
     else body = `<div class="adm-ans block"><span class="ok">✓ 正解：${esc(r)}</span>${a != null && a !== r ? `<span class="ng">✗ ${who}：${esc(a)}</span>` : ""}</div>`;
@@ -286,7 +320,7 @@
   if (document.addEventListener) document.addEventListener("click", e => {
     const t = e.target && e.target.closest && e.target.closest("[data-adm-q],[data-adm-stg],[data-adm-log]"); if (!t || !D) return;
     const p = t.dataset.admP != null ? D.people.find(x => x.name === t.dataset.admP) : null;
-    if (t.dataset.admQ != null) modal(qHtml(t.dataset.admQ, p));
+    if (t.dataset.admQ != null) modal(qHtml(t.dataset.admQ, p, t.dataset.admSource, t.dataset.admAttempt));
     else if (t.dataset.admStg != null) modal(stageHtml(t.dataset.admStg, p));
     else if (p && p.logs[Number(t.dataset.admLog)]) modal(attemptHtml(p, p.logs[Number(t.dataset.admLog)]));
   });
@@ -331,7 +365,7 @@
     const days = []; for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); days.push(d.toISOString().slice(0, 10)); }
     const cnt = {}; D.logs.forEach(l => { const k = (l.at || "").slice(0, 10); cnt[k] = (cnt[k] || 0) + 1; });
     const maxC = Math.max(1, ...days.map(d => cnt[d] || 0));
-    const trackAvg = TRACKS.map(t => ({ t, avg: ps.length ? ps.reduce((s, p) => s + p.track[t.id].rate, 0) / ps.length : 0, started: ps.filter(p => p.track[t.id].cleared > 0 || trackStages(t.id).some(id => p.stages[id])).length }));
+    const trackAvg = TRACKS.map(t => ({ t, avg: ps.length ? ps.reduce((s, p) => s + p.track[t.id].rate, 0) / ps.length : 0, started: ps.filter(p => t.ids.some(id => p.stages[id])).length }));
     // 分野ごとの診断平均
     const fsum = {}; ps.forEach(p => { if (p.diag && p.diag.fields) Object.entries(p.diag.fields).forEach(([k, v]) => { if (!v || !v.t) return; const f = fsum[k] = fsum[k] || { c: 0, t: 0 }; f.c += v.c; f.t += v.t; }); });
 
@@ -360,7 +394,7 @@
   /* 分野ごとの点数（100点満点）：その分野で挑戦したステージの最高正答率の平均。まだ無ければ実力診断の正答率 */
   const tFields = tid => tid === "keiri" ? C.fields : (([I, window.SHIKIN, window.ZAIMU].filter(Boolean).find(x => (x.track || "inshoku") === tid) || {}).fields || []);
   function pScore(p, fid) {
-    const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].field === fid && p.stages[id]);
+    const ids = Object.keys(stageInfo).filter(id => !stageInfo[id].check && stageInfo[id].field === fid && p.stages[id]?.best != null);
     if (ids.length) return ids.reduce((a, id) => a + (p.stages[id].bestSure != null ? p.stages[id].bestSure : p.stages[id].best || 0), 0) / ids.length;
     const d = [p.diag].concat(Object.values(p.diagT || {})).find(x => x && x.fields && x.fields[fid] && x.fields[fid].t);
     return d ? d.fields[fid].c / d.fields[fid].t : null;
@@ -373,7 +407,7 @@
       const rows = D.people.map(p => { const sc = fs.map(f => pScore(p, f.id)); return { p, sc, total: avg(sc) }; }).filter(r => r.total != null).sort((a, b) => b.total - a.total);
       if (!rows.length) return "";
       const team = fs.map((_, i) => avg(rows.map(r => r.sc[i])));
-      return `<div class="card"><h2>${esc(t.name)}：分野ごとの点数（100点満点）</h2><p class="muted" style="margin-top:0">点数は、その分野で挑戦したステージの最高正答率の平均です。「むずかしかった」を付けた正解（たまたま当たった分）は数えません（まだ無ければ実力診断の正答率）。総合の高い順に並べています。</p>
+      return `<div class="card"><h2>${esc(t.name)}：分野ごとの点数（100点満点）</h2><p class="muted" style="margin-top:0">点数は、その分野で挑戦したステージの最高正答率の平均です。章末チェックと点数の記録がない履修分は除きます。「むずかしかった」を付けた正解（たまたま当たった分）は数えません（まだ無ければ実力診断の正答率）。総合の高い順に並べています。</p>
         <div class="adm-table"><table><thead><tr><th>名前</th><th>総合</th>${fs.map(f => `<th title="${esc(f.name)}">${esc(f.short || f.name)}</th>`).join("")}</tr></thead><tbody>
         ${rows.map(r => `<tr><td>${esc(r.p.label)}</td>${cell(r.total)}${r.sc.map(cell).join("")}</tr>`).join("")}
         <tr><td><b>チーム平均</b></td>${cell(avg(rows.map(r => r.total)))}${team.map(cell).join("")}</tr>
@@ -394,6 +428,17 @@
       </tbody></table></div></div>` + scoreTables();
     host.querySelectorAll("[data-person]").forEach(b => b.onclick = () => go({ person: b.dataset.person }));
   }
+  function chapterHtml(ch, p) {
+    const done = ch.stages.filter(st => p.stages[st.id]?.cleared).length;
+    const dots = ch.stages.map(st => {
+      const r = p.stages[st.id], carried = st.isCheck ? "免除" : "履修済";
+      const info = !r ? "未挑戦" : r.best == null ? carried : `最高${pct(r.best)}・${r.attempts}回・最後 ${jstT(r.last)}`;
+      const label = esc(stageInfo[st.id].label + "・" + info);
+      const text = !r ? "" : r.best == null ? carried : `${Math.round(r.best * 100)}<small>${r.attempts}回</small>`;
+      return `<button type="button" data-adm-stg="${esc(st.id)}" data-adm-p="${esc(p.name)}" class="${r ? (r.cleared ? "done" : "try") : ""}" title="${label}" aria-label="${label}">${st.isCheck ? "<small>章末</small>" : ""}${text}</button>`;
+    }).join("");
+    return `<div class="adm-ch"><div class="adm-lbl">第${ch.no}章 ${esc(ch.name)}<small>${done}/${ch.stages.length}</small></div><div class="adm-dots">${dots}</div></div>`;
+  }
   function renderPerson(host, p) {
     if (!p) { person = null; return renderPeople(host); }
     const qm = qById();
@@ -406,7 +451,7 @@
         </div>
         ${p.exam ? `<p>${p.exam.cleared ? '<span class="badge gold">🏅 記帳代行 独り立ち</span>' : "卒業試験："} 最高 ${pct(p.exam.best)}・${p.exam.attempts}回</p>` : ""}
         ${p.next ? `<p class="muted">いま取り組んでいるところ：${esc(p.next)}</p>` : ""}</div>
-      ${TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2>${t.chapters.map(ch => { const ids = ch.stages.map(s => s.id); const done = ids.filter(id => p.stages[id] && p.stages[id].cleared).length; return `<div class="adm-ch"><div class="adm-lbl">第${ch.no}章 ${esc(ch.name)}<small>${done}/${ids.length}</small></div><div class="adm-dots">${ch.stages.map((s, i) => { const r = p.stages[s.id]; return `<button type="button" data-adm-stg="${esc(s.id)}" data-adm-p="${esc(p.name)}" class="${r ? (r.cleared ? "done" : "try") : ""}" title="${esc(`${ch.no}-${i + 1} ${s.name}：${r ? `最高${pct(r.best)}・${r.attempts}回・最後 ${jstT(r.last)}` : "未挑戦"}`)}" aria-label="${esc(`${ch.no}-${i + 1} ${s.name}${r ? `・${r.attempts}回` : ""}`)}">${r ? `${Math.round(r.best * 100)}<small>${r.attempts}回</small>` : ""}</button>`; }).join("")}</div></div>`; }).join("")}</div>`).join("")}
+      ${TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2>${t.chapters[0]?.path ? '<p class="muted">進捗には章末チェックも含みます。旧20問版からの履修済み・免除もクリアとして数えます。旧章は進捗の対象外です。</p>' : ""}${t.chapters.map(ch => chapterHtml(ch, p)).join("")}</div>`).join("")}
       <div class="card"><h2>実力診断</h2>${p.diag && p.diag.fields ? `<p class="muted">${day(p.diag.at)}・${p.diag.correct}/${p.diag.total}問</p>` + Object.entries(p.diag.fields).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("") : '<p class="muted">まだ受けていません</p>'}${Object.entries(p.diagT).map(([tr, d]) => `<h3 style="margin-top:12px">${esc((TRACKS.find(t => t.id === tr) || {}).name || tr)}</h3><p class="muted">${day(d.at)}・${d.correct}/${d.total}問</p>` + Object.entries(d.fields || {}).filter(([, v]) => v && v.t).map(([k, v]) => `<div class="adm-line"><div class="adm-lbl">${esc(fieldName(k))}</div>${bar(v.c / v.t, `${Math.round(v.c / v.t * 100)}% ${v.c}/${v.t}`)}</div>`).join("")).join("")}</div>
       ${testCard(p)}
       <div class="adm-grid2">
@@ -423,13 +468,24 @@
   /* ステージ */
   function stageStats() {
     const m = {};
-    D.logs.forEach(l => { if (!stageInfo[l.stage]) return; const s = m[l.stage] = m[l.stage] || { id: l.stage, label: stageInfo[l.stage].label, attempts: 0, sum: 0, sec: 0, people: new Set(), cleared: new Set() }; s.attempts++; s.sum += l.rate; s.sec += l.seconds; s.people.add(l.name); if (l.cleared) s.cleared.add(l.name); });
+    D.logs.forEach(l => {
+      const id = scoredId(l);
+      if (!stageInfo[id]) return;
+      const s = m[id] ||= { id, label: stageInfo[id].label, attempts: 0, sum: 0, sec: 0, timed: 0, people: new Set(), cleared: new Set() };
+      s.attempts++;
+      s.sum += l.rate;
+      s.people.add(l.name);
+      if (l.cleared) s.cleared.add(l.name);
+      // 旧版の20問分の所要時間は、確認ステージの平均時間に入れない。
+      if (id === l.stage || logFields(l)._pathTotal === 5) { s.sec += l.seconds; s.timed++; }
+    });
     return Object.values(m).map(s => ({ ...s, avg: s.sum / s.attempts, people: s.people.size, clearedN: s.cleared.size }));
   }
   function renderStages(host) {
     const st = {}; stageStats().forEach(s => st[s.id] = s);
-    host.innerHTML = TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2><div class="adm-table"><table><thead><tr><th>ステージ</th><th>挑戦した人</th><th>クリアした人</th><th>平均正答率</th><th>平均時間</th></tr></thead><tbody>
-      ${t.chapters.map(ch => `<tr class="grp"><td colspan="5">第${ch.no}章 ${esc(ch.name)}</td></tr>` + ch.stages.map((s, i) => { const x = st[s.id]; return `<tr><td><button type="button" class="link adm-qlink" data-adm-stg="${esc(s.id)}">${ch.no}-${i + 1} ${esc(s.name)}</button></td><td>${x ? x.people + "人" : "—"}</td><td>${x ? x.clearedN + "人" : "—"}</td><td>${x ? bar(x.avg) : "—"}</td><td>${x ? mins(x.sec / x.attempts) : "—"}</td></tr>`; }).join("")).join("")}
+    host.innerHTML = `<p class="muted">実際に採点した挑戦だけを集計します。旧20問版は確認5問の成績だけを含め、20問分の時間は平均から除きます。</p>` +
+      TRACKS.map(t => `<div class="card"><h2>${esc(t.name)}</h2><div class="adm-table"><table><thead><tr><th>ステージ</th><th>挑戦した人</th><th>クリアした人</th><th>平均正答率</th><th>平均時間</th></tr></thead><tbody>
+      ${t.chapters.map(ch => `<tr class="grp"><td colspan="5">第${ch.no}章 ${esc(ch.name)}</td></tr>` + ch.stages.map((s, i) => { const x = st[s.id]; return `<tr><td><button type="button" class="link adm-qlink" data-adm-stg="${esc(s.id)}">${s.isCheck ? "章末" : `${ch.no}-${i + 1}`} ${esc(s.name)}</button></td><td>${x ? x.people + "人" : "—"}</td><td>${x ? x.clearedN + "人" : "—"}</td><td>${x ? bar(x.avg) : "—"}</td><td>${x?.timed ? mins(x.sec / x.timed) : "—"}</td></tr>`; }).join("")).join("")}
     </tbody></table></div></div>`).join("");
   }
 
@@ -519,7 +575,7 @@
     else markHere();
     token ? (D ? render() : load()) : renderLogin();
   }
-  window.Admin = { open, _logic: { build, marksOf, sureOf, setData: d => { D = d; }, ago, markList, qById, wrongFields, testRows, stageHtml, qHtml, attemptHtml, answerText } };
+  window.Admin = { open, _logic: { build, pScore, stageStats, chapterHtml, marksOf, sureOf, setData: d => { D = d; }, ago, markList, qById, wrongFields, testRows, stageHtml, qHtml, attemptHtml, answerText } };
   const fb = $("#admin-open"); if (fb) fb.addEventListener("click", open);
   window.addEventListener("hashchange", () => { if (location.hash === "#admin") open(); });
   if (location.hash === "#admin") setTimeout(open, 0);

@@ -1,11 +1,7 @@
 #lp-home{border-top:5px solid #edaf40}
-#lp-home .btn{margin-top:8px}
 .lp-overline{color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.035em}
-.lp-caption{display:flex;align-items:center;gap:14px}
-.lp-caption img{width:32%;max-width:152px;border-radius:10px;aspect-ratio:3/2;object-fit:cover}
-.lp-caption h2{margin:3px 0;line-height:1.45}
-.lp-unit p,.lp-guide p{line-height:1.8;margin:10px 0}
-.lp-unit summary,.lp-hint summary,.lp-guide summary,#classic summary{min-height:38px;padding:7px 0;color:var(--accent);cursor:pointer;font-weight:700}
+.lp-guide p{line-height:1.8;margin:10px 0}
+.lp-hint summary,.lp-guide summary,#classic summary{min-height:38px;padding:7px 0;color:var(--accent);cursor:pointer;font-weight:700}
 .lp-guide,.lp-hint{margin:10px 0}
 .lp-chart{display:block;width:100%;height:auto;margin:10px auto;border-radius:10px}
 .lp-scene{display:grid;grid-template-columns:44% 1fr;align-items:center;background:#132846;color:#fff;border-radius:14px;overflow:hidden;margin:12px 0}
@@ -28,13 +24,10 @@
  .lp-nums b{font-size:14px}
  .lp-scene span{font-size:12px}
  .lp-explain img{width:42px;height:42px}
- .lp-unit{padding:13px}
- .lp-caption{gap:10px}
- .lp-caption h2{font-size:16px}
  .lp-chart{width:100%}
 }
 .lp-phone{display:none}
-.lp-scene img,.lp-caption img{object-fit:contain}
+.lp-scene img{object-fit:contain}
 @media(max-width:600px){
   .lp-chart{display:none}
   .lp-phone{display:block;margin:12px 0;padding:12px;background:#f6e8cd;border-radius:12px;font-size:14px;color:#172d4a}
@@ -44,15 +37,10 @@
 }
 
 #q-fb{scroll-margin-top:68px}
-.lp-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
-.lp-steps span{text-align:center;padding-bottom:3px;border-bottom:3px solid #ced5dd;font-size:14px}
-.lp-steps .past{color:#126449;border-color:#4e9b83}
-.lp-steps [aria-current]{color:#18385c;border-color:#c8891e;font-weight:700}
 .lp-world{font:inherit;text-align:left;color:inherit;width:100%}
 .lp-world .ttl,.lp-world .sub,.lp-world .lp-count{display:block}
 .lp-world .lp-count{font-size:13px;margin-top:6px}
-.lp-world.is-next,.lp-unit.is-next{box-shadow:inset 0 0 0 2px #c98b21}
-.lp-unit .btn,#lp-home .btn{margin:12px 0 6px}
+#lp-home .btn{margin:12px 0 6px}
 #classic summary{font-size:14px;color:var(--muted)}
 #classic summary[hidden]{display:none}
 #r-next{white-space:normal;overflow-wrap:anywhere}
@@ -76,4 +64,32 @@
   .lp-record img{width:100px}
   .lp-evidence dl{padding:2px 12px}
   .lp-evidence dl div{padding:6px 0}
+}
+.lp-map-text,.lp-task{min-width:0}
+.lp-map-progress,.lp-chapter-progress{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.lp-map-progress .lp-count,.lp-map-progress .dots,.lp-chapter-progress .dots{margin:0}
+.lp-map-progress .lp-count,.lp-topic small{color:var(--muted);font-weight:400}
+.lp-map-progress .dots,.lp-chapter-progress .dots{gap:6px 10px}
+.lp-four{display:flex;gap:5px}
+.lp-chapter-progress{margin:16px 0 6px}
+.lp-topic{margin:18px 0 0}
+.lp-topic h3{font-size:17px;color:inherit;display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.lp-topic small{white-space:nowrap;font-size:14px}
+.lp-topic .lp-guide{margin:0;font-size:14px}
+#lp-units .stage{font:inherit;color:inherit}
+#lp-units .stage.locked{opacity:1}
+#lp-units .stage.locked .st{background:#efefed;color:#626975}
+#lp-units .stage[aria-current]{border-color:var(--accent)}
+#lp-units .stage .st{font-size:12px;white-space:nowrap}
+#lp-units .stage.done .st{font-size:16px}
+.lp-task .nm,.lp-task .aim,.stage .score b{display:block}
+.stage .score b{color:var(--accent)}
+@media(max-width:600px){
+  #lp-units .stage{display:grid;grid-template-columns:34px minmax(0,1fr);gap:5px 10px;padding:12px}
+  #lp-units .stage .pic{display:none}
+  #lp-units .stage .score{grid-column:2;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 7px;margin:0;max-width:none;white-space:normal}
+  #lp-units .score .st-log{text-align:left}
+  .lp-map-progress .dots,.lp-chapter-progress .dots{gap:6px 8px}
+  .lp-four{gap:3px}
+  .lp-map-progress .dot,.lp-chapter-progress .dot{width:10px;height:10px}
 }

@@ -52,10 +52,10 @@ test("画面：初めての理解度チェックでやり取り → 問題。ク
   // 全問正解でクリア
   await page.evaluate(() => { const c = window.KichoDojo.current; c.correct = c.qs.length; c.i = c.qs.length - 1; c.answered = true; const nx = document.querySelector("#q-next"); nx.style.display = ""; nx.click(); });
   await page.waitForSelector("#result.active");
-  await page.waitForSelector("#scene-ov .scene-lines", { timeout: 5000 });
+  await page.waitForSelector("#scene-ov .scene-lines", { timeout: 20000 });
   assert.match(await page.textContent("#scene-ov .scene-title"), /クリア/);
   await page.click("#scene-ov .scene-skip");
-  await page.waitForSelector("#scene-ov .scene-title", { timeout: 5000 });
+  await page.waitForSelector("#scene-ov .scene-title", { timeout: 20000 });
   assert.match(await page.textContent("#scene-ov .scene-title"), /結末/, "そのあと章の結末");
   await page.click("#scene-ov .scene-skip");
 

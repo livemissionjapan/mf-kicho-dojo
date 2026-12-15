@@ -1,7 +1,9 @@
 /* 記帳道場 v2 — 画面の進行・出題・採点・診断・進捗 */
 (function () {
   const C = window.CURRICULUM;
-  const LP = window.LearningPath;
+  /* 3コースの標準ルート（js/path.js）。読み込まない画面（販売版キリモリ）では「コースなし」として動く */
+  const LP = window.LearningPath || { stages: {}, questions: [], phases: {}, units: () => [], count: () => 0, complete: () => false, find: () => null, info: ch => ch,
+    home: host => { if (host) { host.hidden = true; host.innerHTML = ""; } }, chapter: host => { if (host) { host.hidden = true; host.innerHTML = ""; } }, resolve: st => st, resume: () => { }, save: () => { } };
   const Q = [].concat(window.QUESTIONS_A || [], window.QUESTIONS_B || [], window.QUESTIONS_ADD1 || [], window.QUESTIONS_ADD2 || [], window.QUESTIONS_ADD3 || [], window.QUESTIONS_ADD4 || [], window.QUESTIONS_ADD5 || [], window.QUESTIONS_ADD6 || [], window.QUESTIONS_ADD7 || [], window.QUESTIONS_ADD8 || [], window.QUESTIONS_ADD9 || [], window.QUESTIONS_ADD10 || [], window.QUESTIONS_ADD11 || [], window.QUESTIONS_INSHOKU || [], window.QUESTIONS_INSHOKU_BASIC || [], ...Object.keys(window).filter(k => k.startsWith("QUESTIONS_INSHOKU_NEW_")).map(k => window[k]), window.QUESTIONS_SHIKIN || [], window.QUESTIONS_ZAIMU || [], window.QUESTIONS || [], LP.questions);
   const D = window.DIAGRAMS || {};
   const $ = (s, r) => (r || document).querySelector(s);
@@ -369,7 +371,7 @@
     const dg = $("#diag-card"); const diagQs = diagQuestions(homeTrack); const dS = diagOf(homeTrack); const TF = trackFields(homeTrack);
     const dAim = levelsOf(homeTrack).length ? `${diagQs.length}問で、${levelsOf(homeTrack).map(l => l.name).join("・")}のどこまで分かっているかと、${TF.length}つの分野の得意・苦手を見ます。何度でも受けられます` : isK && C.diagnostic.aim ? C.diagnostic.aim : `${diagQs.length}問で、${TF.length}つの分野のどこが得意でどこが苦手かを見える化します。クリア条件はありません`;
     if (!dS) {
-      dg.innerHTML = `<div class="diag-hero">${pic(isK ? "path-keiri" : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : DIAG + "で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても学習を始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
+      dg.innerHTML = `<div class="diag-hero">${pic(isK ? (window.LearningPath ? "path-keiri" : C.diagnostic.img) : "", "cover")}<div><h2>${levelsOf(homeTrack).length ? "実力チェックで、いまのレベルを知る" : DIAG + "で得意・苦手を知る"}</h2><p class="muted">${esc(dAim)}（約${Math.max(5, Math.round(diagQs.length / 2))}分）。受けなくても学習を始められます</p><button class="btn" id="diag-start" type="button">${LVN(homeTrack)}をはじめる</button></div></div>`;
     } else {
       const worst = TF.map(f => ({ f, v: dS.fields[f.id] })).filter(x => x.v && x.v.t).sort((a, b) => pct(a.v.c, a.v.t) - pct(b.v.c, b.v.t))[0];
       const rec = worst ? chapterOfField(worst.f.id) : null;

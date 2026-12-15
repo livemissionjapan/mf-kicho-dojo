@@ -103,3 +103,24 @@ test("旧版の途中回答を5問ずつ分割し、旧版で未合格なら確�
   assert.equal(P.nextStage(ch).id,"u-c0-2-A");
   user.stages={};
 });
+
+test("本文・資料・問いを履歴にも残し、章末でも同じ文脈で出題する",()=>{
+  assert.equal(new Set(Q.map(q=>q.situation)).size,Q.length);
+  for(const q of Q){
+    assert.ok(q.situation?.trim() && q.ask?.trim(), q.id);
+    assert.notEqual(q.situation,q.ask,q.id);
+    assert.ok(q.situation.split("。").length>=3 && q.ask.endsWith("。"),q.id);
+    assert.ok(q.stem.startsWith(q.situation) && q.stem.endsWith(q.ask), q.id);
+    assert.ok(!/[|｜]|[。、]{2}/.test(q.situation+q.ask), q.id);
+    for (const [label,value] of q.docs||[]) {
+      assert.ok(q.stem.includes(label) && q.stem.includes(value),q.id);
+    }
+  }
+  for (const key of ["c2-1","c2-2"]) {
+    for(const pos of [1,4]){
+      const q=Q.find(x=>x.id==="u-"+key+"-A-"+pos);
+      assert.ok(!q.choices.some(x=>x.endsWith("。")),q.id);
+      assert.ok(q.explanation.includes("。"),q.id);
+    }
+  }
+});

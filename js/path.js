@@ -47,9 +47,9 @@ window.LearningPath = (function (W) {
             name:title+"・"+phases[phase],aim:W.PATH_AIMS[key][block],img:illustration(unit,block,block)};
           chapterList.push(st);
           route.push(st);
-          rows.slice(block*5,block*5+5).forEach(({stem,choices,why,hint,docs,ask},slot)=>{
+          rows.slice(block*5,block*5+5).forEach(({stem,situation,choices,why,hint,docs,ask},slot)=>{
             questions.push({id:id+"-"+(slot+1),stage:id,slot,phase,type:"mc",field,
-              stem,docs,ask,choices,answer:0,img:illustration(unit,block,slot),hint,explanation:why,
+              stem,situation,docs,ask,choices,answer:0,img:illustration(unit,block,slot),hint,explanation:why,
               source:info(ch).name+" ／ "+title});
           });
         });
@@ -154,8 +154,8 @@ window.LearningPath = (function (W) {
     Store.save();
   }
   function prompt(run) {
-    if(run.stage.isCheck) return "理解度チェックは10問中8問以上正解で章クリアです。";
-    return "5問中4問以上正解でステージクリア。"+(run.stage.phase==="C"?"ヒントなしで挑戦します。":"");
+    if(run.stage.isCheck) return "この章で学んだことを使って、判断の根拠を自分の言葉で説明してみましょう。";
+    return esc(run.stage.aim);
   }
   function nextLabel(run) {
     return run.i+1===run.qs.length?"結果を見る":"次の問題へ →";
@@ -238,7 +238,7 @@ window.LearningPath = (function (W) {
   function lesson(run) {
     const u=run.stage.unit;
     if(run.stage.isCheck || run.qs[run.i].phase==="C") return "";
-    return `<details class="card lp-guide" ${run.stage.phase==="A" && run.i===0 && !run.qs[0].docs?"open":""}><summary>ミナの例題と考え方</summary>
+    return `<details class="card lp-guide"><summary>ミナの例題と考え方</summary>
       <p>${esc(u.lesson)}</p>${example(u)}</details>`;
   }
   function panel(q) {
@@ -251,6 +251,11 @@ window.LearningPath = (function (W) {
     const labels=nums.map(a=>`<b>${esc(a)}</b>`).join("");
     return `<div class="lp-scene${nums.length?"":" art-only"}"><img src="img/${q.img}.jpg" alt="">
       ${labels?`<div><span>問題に出てくる数字</span><div class="lp-nums">${labels}</div></div>`:""}</div>`;
+  }
+  // 解き直す前にも、判断に必要な条件を問いと分けて表示する。
+  function recap(q,showAsk=true) {
+    const notes=(q.docs||[]).map(([label,value])=>`<div>${esc(label)}　${esc(value)}</div>`).join("");
+    return `<div class="lp-recap"><p>${esc(q.situation)}</p>${notes?`<div class="lp-notes">${notes}</div>`:""}${showAsk?`<b>${esc(q.ask)}</b>`:""}</div>`;
   }
   function hint(q) {
     return `<details class="lp-hint"><summary>ヒントを見る</summary><p>${esc(q.hint)}</p></details>`;
@@ -275,13 +280,13 @@ window.LearningPath = (function (W) {
     r.big.style.color=pass?"var(--ok)":"var(--warn)";
     r.sub.textContent=already?"クリア記録は残ります。":pass?st.isCheck?"理解度チェックに合格しました。":next?.isCheck?"全ステージに合格しました。次は章末の理解度チェックです。":"合格ラインの4問に到達しました。":
       `あと${required-run.correct}問で合格です。${total}問にもう一度挑戦しましょう。`;
-    r.weak.innerHTML=missed.map(q=>`<details class="lp-guide"><summary>${phases[q.phase]}　${esc(q.stem)}</summary><b>${esc(q.choices[0])}</b><p>${esc(q.explanation)}</p></details>`).join("");
+    r.weak.innerHTML=missed.map(q=>`<details class="lp-guide"><summary>${phases[q.phase]}　${esc(q.ask)}</summary>${recap(q,false)}<b>${esc(q.choices[0])}</b><p>${esc(q.explanation)}</p></details>`).join("");
     r.badge.innerHTML=`<div class="lp-chapter-progress"><strong>第${ch.no}章　${count(ch)} / ${list(ch).length} ステージ</strong>
       ${complete(ch)?'<span class="badge gold">章クリア・バッジ</span>':""}${dots(ch,next)}</div>`+
       (!next?"<h2>全章クリア！ コース修了です。</h2>"+(ch.id.startsWith("c")?"<p>マップから卒業試験に進めます。</p>":""):"");
     if(next) document.querySelector("#r-next").textContent=next===st?total+"問に再挑戦 →":code(next)+"　"+next.name+" →";
     return {cleared:pass,next:next?{stage:next}:null};
   }
-  return {chart,stages,questions,units,list,check,checks,checkQuestions,count,complete,home,chapter,lesson,panel,hint,feedback,finish,
+  return {chart,stages,questions,units,list,check,checks,checkQuestions,count,complete,home,chapter,lesson,panel,recap,hint,feedback,finish,
     info,find,resolve,nextStage,resume,save,prompt,nextLabel,number,code,phases,record,mapCard,migrate,passed};
 })(window);

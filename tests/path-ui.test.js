@@ -99,6 +99,10 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
   await openMap();
   await p.click("#lp-home button");
   const initialIds = await stage(first);
+  const story=p.locator("#q-body .lp-situation");
+  assert.match(await story.innerText(),/青葉商事に商品を納め.*翌月.*入金.*売上/);
+  assert.equal(await p.locator("#q-body > .lp-situation + .lp-evidence + .lp-ask").count(),1);
+  assert.match(await p.innerText("#q-body .lp-ask"),/4月10日の入金/);
   const evidence = p.locator("#q-body .lp-evidence");
   assert.ok(await evidence.isVisible());
   assert.deepEqual(await evidence.locator("dt").allTextContents(), ["3/28 仕訳帳", "4/10 普通預金", "入金明細"]);
@@ -114,6 +118,7 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
   await p.reload();
   await enter();
   await stage(first, 2);
+  assert.match(await story.innerText(),/北野食品/);
   for (const blocked of [firstChapter[1], checkId, "u-c8-3-C"]) {
     await startById(blocked);
     await stage(first, 2);
@@ -145,6 +150,8 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
     await next();
   }
   await stage(checkId);
+  assert.ok(await story.isVisible());
+  assert.ok(await p.locator("#q-body .lp-ask").isVisible());
   const checkStems = await p.evaluate(() => KichoDojo.current.qs.map(q => q.stem));
   const chapterStems = await p.evaluate(ids => ids.flatMap(id => KichoDojo.qByStage[id].map(q => q.stem)), firstChapter);
   assert.equal(new Set(chapterStems).size, 80);
@@ -169,6 +176,7 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
   assert.match(await p.innerText("#r-badge"), /章クリア|バッジ/);
   await next();
   await stage(nextChapter);
+  assert.equal(await p.locator("#q-body > .lp-situation + .lp-scene + .lp-ask").count(),1);
   await p.evaluate(() => KichoDojo.openChapter("c0"));
   await history(checkRow, 2);
   await openMap();

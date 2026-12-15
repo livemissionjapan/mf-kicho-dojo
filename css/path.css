@@ -93,3 +93,17 @@
   .lp-four{gap:3px}
   .lp-map-progress .dot,.lp-chapter-progress .dot{width:10px;height:10px}
 }
+
+/* 取引の経緯を読んでから資料を照合し、判断する内容を確認できるようにする。 */
+.lp-situation{line-height:1.85;font-size:16px;margin:16px 0 14px;line-break:strict;overflow-wrap:anywhere}
+.lp-ask{display:flex;gap:10px;align-items:baseline;line-height:1.65;margin:18px 0 12px}
+.lp-question-label{flex:none;padding:1px 9px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-size:14px}
+.lp-ask>span:last-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:520px){
+  .lp-situation{line-height:1.75;margin:12px 0}
+  .lp-ask{font-size:16px;gap:7px}
+  .lp-question-label{font-size:13px;padding:1px 6px}
+}
+.lp-recap{font-size:16px;line-height:1.75;font-weight:400;margin:8px 0}
+.lp-recap p{margin:0 0 6px}
+.lp-notes{background:var(--bg);font-size:14px;line-height:1.65;padding:9px 12px;margin:8px 0;border-radius:8px}

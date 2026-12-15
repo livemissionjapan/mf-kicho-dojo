@@ -459,7 +459,7 @@
       <p class="muted">間違えた問題と「むずかしかった」の印を付けた問題（たまたま当たった問題も）が集まります。<b>2回続けて自信を持って正解すると、一覧から外れます。</b></p>
       <div class="weak-sum"><div><b>${items.length}</b><span>問</span></div><div><b>${nMiss}</b><span>間違えた</span></div><div><b>${nHard}</b><span>むずかしかった</span></div></div>
       ${items.length ? `<button class="btn block" id="weak-start" type="button">まとめて解き直す（${Math.min(5, items.length)}問）</button>` : '<p class="fb good" style="padding:12px">苦手はありません。この調子です。</p>'}` +
-      items.map(x => { const q = qById[x.id], st = findStage(q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : DIAG)}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
+      items.map(x => { const q = qById[x.id], st = findStage(q.stage); return `<div class="card hard-item"><div class="muted">${x.why.map(w => `<span class="weak-tag ${w}">${WHY[w]}</span>`).join("")}${st ? `第${st.chapter.no}章 ${esc(st.name)}` : (q.stage === "exam" ? "卒業試験" : DIAG)}・${esc(fieldOf(qField(q)) ? fieldOf(qField(q)).name : "")}${x.streak ? `・<b>あと${2 - x.streak}回</b>正解で卒業` : ""}</div><div class="stem" style="font-size:16px">${q.phase?LP.recap(q):esc(q.stem)}</div><details class="muted exp"><summary>解説を見る</summary>${expHtml(q.explanation)}</details><div class="row"><button class="btn" data-solve="${esc(q.id)}" type="button">この問題を解く</button><button class="d-btn" data-unmark="${esc(q.id)}" type="button">一覧から外す</button></div></div>`; }).join("");
     box.querySelectorAll("[data-go=top]").forEach(b => b.addEventListener("click", () => window.Finance.renderTrack()));
     box.querySelectorAll("[data-unmark]").forEach(b => b.addEventListener("click", () => { Store.dropWeak(b.dataset.unmark); showMarkList(); }));
     box.querySelectorAll("[data-solve]").forEach(b => b.addEventListener("click", () => startReview([b.dataset.solve])));
@@ -653,10 +653,13 @@
       $("#q-meta").textContent=`問${current.i+1} / ${current.qs.length}`;
     }
     const box = $("#q-body"); box.innerHTML = "";
+    if (q.phase && q.situation) box.appendChild(el("p","lp-situation",esc(q.situation)));
     box.insertAdjacentHTML("beforeend", q.phase ? LP.panel(q) : pic(q.newScene || q.img || q.id, "scene"));
     if (q.talk && q.talk.length) box.insertAdjacentHTML("beforeend", talkHtml(q.talk, anyStory()));
-    if (q.situation) box.appendChild(el("div", "situation", esc(q.situation)));
-    box.appendChild(el("div", "stem", esc(q.ask || q.stem)));
+    if (!q.phase && q.situation) box.appendChild(el("div", "situation", esc(q.situation)));
+    if (q.phase && q.ask) {
+      box.appendChild(el("div","stem lp-ask",`<span class="lp-question-label">問い</span><span>${esc(q.ask)}</span>`));
+    } else box.appendChild(el("div", "stem", esc(q.ask || q.stem)));
     $("#q-fb").innerHTML = ""; $("#q-fb").className = "";
     $("#q-next").style.display = "none";
     if (q.phase && !current.stage?.isCheck && (q.phase!=="C" || current.kind==="review")) box.insertAdjacentHTML("beforeend",LP.hint(q));
@@ -843,7 +846,7 @@
       r.title.textContent = "苦手克服";
       r.big.textContent = `${current.correct} / ${n}`; r.big.style.color = current.wrong.length ? "var(--ng)" : "var(--ok)";
       r.sub.textContent = `自信を持って正解 ${sure}問・苦手の残り ${left}問`;
-      r.weak.innerHTML = current.wrong.length ? "<div class='muted'>まだ苦手な問題</div>" + current.wrong.map(q => `<div class="miss">${esc(q.stem)}</div>`).join("") : "<div class='muted'>全問正解。2回続けて正解した問題は、苦手の一覧から外れました</div>";
+      r.weak.innerHTML = current.wrong.length ? "<div class='muted'>まだ苦手な問題</div>" + current.wrong.map(q => `<div class="miss">${q.phase?LP.recap(q):esc(q.stem)}</div>`).join("") : "<div class='muted'>全問正解。2回続けて正解した問題は、苦手の一覧から外れました</div>";
       if (left) { next = { review: true }; $("#r-next").textContent = `続けて解き直す（${Math.min(5, left)}問）→`; }
       $("#r-retry").style.display = "none";
     } else if (current.kind === "check") {

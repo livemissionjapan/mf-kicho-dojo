@@ -19,6 +19,19 @@
     show("track");
   }
 
+  /* ---------- なぜ財務を学ぶのか（財務の道の入口と、読み物の先頭に出す）。中身は data/finance.js の why ---------- */
+  function whyHtml(open) {
+    const w = F.why; if (!w) return "";
+    return `<details class="card why"${open ? " open" : ""}><summary>${esc(w.title)}</summary>
+      <div class="why-top"><div>${w.lead.map(p => `<p>${esc(p)}</p>`).join("")}</div>${img("f-why", "why-pic")}</div>
+      <h3>財務を知ると、何が変わるか</h3>
+      <ol>${w.reasons.map(r => `<li><b>${esc(r.title)}</b><p>${esc(r.text)}</p></li>`).join("")}</ol>
+      <h3>${esc(w.example.title)}</h3><p>${esc(w.example.setting)}</p>
+      ${window.KichoDojo.flowTable(w.example.rows)}<p>${esc(w.example.answer)}</p>
+      <h3>${esc(w.role.title)}</h3><p>${esc(w.role.text)}</p>
+    </details>`;
+  }
+
   /* ---------- 財務ルート ---------- */
   let tag = "";
   function renderFinance() {
@@ -29,6 +42,7 @@
     const tags = [...new Set(F.knowledge.flatMap(k => k.tags))];
 
     $("#finance-box").innerHTML = `
+      ${whyHtml(true)}
       <div class="card fin-hero">
         ${img("f-hero", "fin-hero-pic")}
         <div>
@@ -128,5 +142,5 @@
   document.querySelectorAll("[data-go=track]").forEach(b => b.addEventListener("click", renderTrack));
   $("#lens-dialog").addEventListener("click", e => { if (e.target.id === "lens-dialog") e.target.close(); });
 
-  window.Finance = { renderTrack, renderFinance };
+  window.Finance = { renderTrack, renderFinance, whyHtml };
 })();

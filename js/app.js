@@ -13,6 +13,10 @@
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pic = (id, cls) => id ? `<img class="pic ${cls || ""}" src="img/${esc(id)}.jpg" alt="" loading="lazy" onerror="this.remove()">` : "";
   const expHtml = t => String(t || "").split(/\n+/).map(p => "<p>" + esc(p) + "</p>").join("");
+  /* 1段ずつ足し引きする表。rows: [{ label, why, diff, left }]。最後の行が答え（解説の q.flow と、財務の導入で使う） */
+  const flowTable = rows => `<table class="flowt"><thead><tr><th>起きたこと</th><th class="num">増減</th><th class="num">ここまで</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r.label)}</b><small>${esc(r.why)}</small></td><td class="num">${esc(r.diff)}</td><td class="num"><b>${esc(r.left)}</b></td></tr>`).join("")}</tbody></table>`;
+  /* 表のある解説は「答え → 表 → くわしい説明」の順に出す */
+  const expWithFlow = q => { const [head, ...rest] = String(q.explanation || "").split(/\n+/); return expHtml(head) + flowTable(q.flow) + expHtml(rest.join("\n")); };
   /* 道（トラック）：経理＝C.chapters、飲食店の数字＝window.INSHOKU.chapters（track:"inshoku"）。財務は js/finance.js */
   const INS = window.INSHOKU || { chapters: [], fields: [] };
   /* 追加の道：{ track, name, intro, fields, chapters }。飲食店の数字・資金繰り・財務 */
@@ -368,6 +372,9 @@
       const epi = $("#sc-epilogue"); if (epi) epi.addEventListener("click", () => playEpilogue(hs));
       if (!seen("prologue")) setTimeout(() => { if ($("#home").classList.contains("active")) pro(); }, 150);
     }
+    // 財務の道の入口：なぜ学ぶのか。はじめは開いておき、学習が進んだら畳んでおく
+    let wy = $("#why-host"); if (!wy) { wy = el("div"); wy.id = "why-host"; $("#lp-home").before(wy); }
+    wy.innerHTML = homeTrack === "zaimu" && window.Finance && window.Finance.whyHtml ? window.Finance.whyHtml(!CH.some(ch => LP.count(ch) > 0)) : "";
     LP.home($("#lp-home"),CH,startStage);
     const pathUnits=CH.flatMap(LP.list);
     const pathDone=CH.reduce((n,ch)=>n+LP.count(ch),0);
@@ -683,7 +690,7 @@
     Store.answered(q.id, ok);
     const fk = qField(q), fv = current.fields[fk] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[fk] = fv;
     const fb = $("#q-fb"); fb.className = "fb " + (ok ? "good" : "bad");
-    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? LP.chart(LP.find(q.guide).unit) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
+    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? (q.flow ? "" : LP.chart(LP.find(q.guide).unit)) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${q.flow ? expWithFlow(q) : expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
       <div class="row" style="margin-top:8px"><span class="src">${esc(q.source || "")}</span></div>
       <div class="markbtns"><span class="muted">${ok ? "たまたま当たった・自信がないときも" : "あとで見直す印"}：</span>${(() => { const on = Store.isHard(q.id) && current.hard.includes(q.id); return `<button class="hardbtn${on ? " on" : ""}" data-mark="hard" type="button" aria-pressed="${on}">${on ? "✓ " : ""}${MARK.hard.label}</button>`; })()}</div>`;
     fb.querySelectorAll("[data-mark]").forEach(b => b.addEventListener("click", () => {
@@ -1074,7 +1081,7 @@
   }
 
   /* 検証用フック */
-  window.KichoDojo = { playProlog, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { flowTable, playProlog, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

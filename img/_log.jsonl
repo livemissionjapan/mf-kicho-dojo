@@ -2861,3 +2861,5 @@
 {"id": "e-qr6-check-g", "ok": true, "model": "gpt-image-2", "seconds": 140.7, "error": "", "attempts": 1, "raw_size": "1536x1024", "at": "2026-12-12T17:21:37"}
 {"id": "qr6-check-i", "ok": true, "model": "gpt-image-2", "seconds": 85.9, "error": "", "attempts": 1, "raw_size": "1536x1024", "at": "2026-12-12T17:21:58"}
 {"id": "e-qr6-check-i", "ok": true, "model": "gpt-image-2", "seconds": 136.5, "error": "", "attempts": 1, "raw_size": "1536x1024", "at": "2026-12-12T17:23:16"}
+{"id": "f-t12", "ok": true, "model": "gpt-image-2", "seconds": 68.3, "error": "", "attempts": 1, "raw_size": "1536x1024", "at": "2026-12-16T15:19:55"}
+{"id": "f-why", "ok": true, "model": "gpt-image-2", "seconds": 75.6, "error": "", "attempts": 1, "raw_size": "1536x1024", "at": "2026-12-16T15:20:03"}

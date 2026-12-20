@@ -1,5 +1,5 @@
 /* はじめに（物語）と登場人物の紹介（2026-12-12 石島さんの依頼）
- *  - はじめにの物語は、場面が3つ（絵が変わる）・20行以上。吹き出しは40字以内、地の文は60字以内
+ *  - はじめにの物語は、場面が5つ（絵が変わる）・20行以上。なくなったラーメン屋の話から始まる。吹き出しは40字以内、地の文は60字以内
  *  - 初めてログインしたら：はじめにの物語 → 登場人物の紹介（6人）→「学びをはじめる」。2回目からは出ない
  *  - いつでも見返せる：章の一覧の上に、大きなボタン「マル食堂について知る」
  *  - 答えたあとのひとこと（LINE風の吹き出し）は、色のついた背景が顔のアイコンまで包む */
@@ -15,14 +15,16 @@ function story() {
   return ctx.window.INSHOKU.story;
 }
 
-test("はじめにの物語：場面3つ・20行以上・字数の決まりを守る。人物には大切にしていることと物語での役がある", () => {
+test("はじめにの物語：場面5つ・20行以上・字数の決まりを守る。人物には大切にしていることと物語での役がある", () => {
   const st = story(), lines = st.prologue.filter(l => l.line);
   assert.ok(lines.length >= 20, `行数 ${lines.length}`);
-  assert.ok(st.prologue.filter(l => l.img).length >= 2, "途中で絵が変わる（場面が3つ）");
+  assert.ok(st.prologue.filter(l => l.img).length >= 4, "途中で絵が変わる（場面が5つ）");
+  assert.equal(st.prologue[0].who, "koharu", "主人公のこはるが最初に話す");
+  assert.ok(lines.slice(0, 8).some(l => /ソウルフード/.test(l.line)), "冒頭で、なくなった町の味（ソウルフード）を語る");
   for (const l of lines) assert.ok(String(l.line).length <= (l.who ? 40 : 60), `長すぎる：${l.line}`);
   for (const l of st.prologue.filter(l => l.who)) assert.ok(st.cast[l.who], "知らない人物：" + l.who);
   for (const [id, c] of Object.entries(st.cast)) { assert.ok(c.motto, id + " の大切にしていること"); assert.ok(c.part, id + " の物語での役"); }
-  for (const id of st.prologue.filter(l => l.img).map(l => l.img).concat(Object.keys(st.cast).map(id => "cast-" + id)))
+  for (const id of [st.prologueImg].concat(st.prologue.filter(l => l.img).map(l => l.img), Object.keys(st.cast).map(id => "cast-" + id)))
     assert.ok(fs.existsSync(path.join(ROOT, "img", id + ".jpg")), "絵がない：" + id);
 });
 

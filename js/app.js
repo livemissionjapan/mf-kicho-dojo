@@ -114,7 +114,7 @@
   /* はじめにの物語。first のときは、閉じたら（戻るで閉じたとき以外）登場人物の紹介へ */
   function playProlog(st, first, onGo) {
     markSeen("prologue");
-    playScene({ story: st, lines: st.prologue, title: "マル食堂へ、ようこそ", img: "cast-all", endLabel: first ? "つぎへ：登場人物" : "閉じる",
+    playScene({ story: st, lines: st.prologue, title: "マル食堂へ、ようこそ", img: st.prologueImg || "cast-all", endLabel: first ? "つぎへ：登場人物" : "閉じる",
       done: byPop => { if (first && !byPop && !seen("cast")) { markSeen("cast"); setTimeout(() => { if (!$("#scene-ov")) showCast({ story: st, first: true, onGo }); }, 350); } } });
   }
   const seenKey = id => "kirimori_seen_" + id;

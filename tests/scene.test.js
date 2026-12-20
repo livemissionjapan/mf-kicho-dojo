@@ -1,5 +1,5 @@
 /* 物語の場面の見せ方（LINE・メッセンジャーのような会話）
- *  - 最初のせりふは約1秒で出る（始まったと分かる）。そのあとは2〜3秒ごと
+ *  - 最初のせりふは約1秒で出る（始まったと分かる）。そのあとは1.5秒ごと
  *  - せりふが続くあいだは「…」が動く（入力中の表示）
  *  - いちばん新しいせりふが見えるよう、自動で下までスクロールする
  *  - 名前は吹き出しの外（上）。吹き出しのしっぽは顔の側から出る */
@@ -13,6 +13,10 @@ test("物語の場面：会話の見せ方", { timeout: 120000 }, async t => {
   t.after(async () => { await browser.close(); await s.close(); });
   const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
   const errs = []; page.on("pageerror", e => errs.push(e.message));
+  await page.addInitScript(() => { // せりふが出た時刻を記録する
+    window.__t = []; window.__open = 0;
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.id === "scene-ov") window.__open = performance.now(); if (n.matches && n.matches(".scene-lines > .tk, .scene-lines > .tk-narr")) window.__t.push(performance.now()); }))).observe(document, { childList: true, subtree: true });
+  });
   await page.goto(s.url);
   await page.fill("#name-input", "hanako@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go");
   await page.waitForSelector("#track.active");
@@ -25,9 +29,16 @@ test("物語の場面：会話の見せ方", { timeout: 120000 }, async t => {
     assert.ok(await page.locator("#scene-ov .scene-typing").isVisible(), "入力中の「…」が出る");
     const anim = await page.evaluate(() => getComputedStyle(document.querySelector("#scene-ov .scene-typing i")).animationName);
     assert.notEqual(anim, "none", "「…」が動いている");
-    await page.waitForTimeout(1400);
-    assert.equal(await lines(), 1, "約1秒で最初のせりふ");
+    await page.waitForFunction(() => window.__t.length >= 1, null, { timeout: 5000 });
+    const first = await page.evaluate(() => window.__t[0] - window.__open);
+    assert.ok(first >= 900 && first < 1400, `約1秒で最初のせりふ（${Math.round(first)}ミリ秒）`);
     assert.ok(await page.locator("#scene-ov .scene-typing").isVisible(), "続きがあるあいだは「…」が出ている");
+  });
+
+  await t.test("そのあとのせりふは、長さに関係なく1.5秒ごとに出る", async () => {
+    await page.waitForFunction(() => window.__t.length >= 4, null, { timeout: 15000 });
+    const gaps = await page.evaluate(() => window.__t.slice(1, 4).map((x, i) => Math.round(x - window.__t[i])));
+    assert.ok(gaps.every(g => g >= 1400 && g < 1900), `間隔（ミリ秒）：${gaps}`);
   });
 
   await t.test("名前は吹き出しの外、しっぽは顔の側", async () => {

@@ -2,7 +2,7 @@
  *  - 「たまたま当たった」は「むずかしかった」にまとめる（知識は運を実力に数えない）
  *  - 間違えた問題とむずかしかった問題が「苦手克服」に集まり、まとめて解き直せる。2回続けて自信を持って正解したら外れる
  *  - 送る記録に、間違えた問題（W:）と、自信を持って正解した数（fields._sure）が入る
- *  - 物語の場面：絵が切れない／2〜3秒ごとに自動で次のせりふが出る */
+ *  - 物語の場面：絵が切れない／1.5秒ごとに自動で次のせりふが出る */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const ROOT = path.resolve(__dirname, "..");
@@ -78,7 +78,7 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
   await page.fill("#name-input", "hanako@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go");
   await page.waitForSelector("#track.active");
 
-  await t.test("物語：絵が切れず、2〜3秒ごとに自動でせりふが出る", async () => {
+  await t.test("物語：絵が切れず、1.5秒ごとに自動でせりふが出る", async () => {
     await page.click("#go-inshoku");
     await page.waitForSelector("#scene-ov .scene-lines .tk, #scene-ov .scene-lines .tk-narr");
     const n0 = await page.locator("#scene-ov .scene-lines > *").count();

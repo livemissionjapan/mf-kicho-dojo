@@ -203,9 +203,9 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   const log1 = await page.textContent("#stages .stage .st-log");
   assert.match(log1, /挑戦1回/); assert.match(log1, /最後 \d{1,2}\/\d{1,2}/);
 
-  // 物語の場面が出ているときの戻るは、場面だけ閉じる
-  await page.click("#crumb .crumb-link"); await page.waitForSelector("#track.active");
-  await page.click("#go-inshoku"); await page.waitForSelector("#home.active");
+  // 物語の場面が出ているときの戻るは、場面だけ閉じる（戻った直後に素早く進んだときも同じ。2026-12-20）
+  await page.evaluate(() => { document.querySelector("#crumb .crumb-link").click(); document.querySelector("#go-inshoku").click(); }); // 上の「戻る」から0.8秒以内
+  await page.waitForSelector("#home.active");
   await page.waitForSelector("#scene-ov");
   await back();
   assert.equal(await page.$("#scene-ov"), null, "場面が閉じる"); assert.equal(await view(), "home");

@@ -92,10 +92,10 @@
     o = o || {}; const st = o.story; if (!st) return;
     const old = $("#scene-ov"); if (old) old.remove();
     const ov = el("div", "scene-ov cast-ov"); ov.id = "scene-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "マル食堂について");
-    const names = st.stores.names || [];
+    const names = st.stores.names || [], rw = rewardsOf(Object.keys(TRACK_NAME).find(t => storyOf(t) === st) || homeTrack);
     const cards = Object.entries(st.cast).map(([id, c]) => `<li class="cast-card"><img class="cast-body" src="img/cast-${esc(id)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="cast-tx"><div class="cast-name"><img class="tk-face" src="img/face-${esc(id)}.jpg" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.role)}</span></div></div>
-      <p>${esc(c.note)}</p><dl><div><dt>大切にしていること</dt><dd>${esc(c.motto || "")}</dd></div><div><dt>物語では</dt><dd>${esc(c.part || "")}</dd></div></dl></div></li>`).join("");
+      <p>${esc(c.note)}</p>${personBtn(rw, id)}<dl><div><dt>大切にしていること</dt><dd>${esc(c.motto || "")}</dd></div><div><dt>物語では</dt><dd>${esc(c.part || "")}</dd></div></dl></div></li>`).join("");
     ov.innerHTML = `<div class="scene-box"><div class="scene-head"><div><div class="scene-part">${esc(st.company)}</div><div class="scene-title">マル食堂について</div></div><button class="scene-skip" type="button">閉じる</button></div>
       <p class="cast-lead">${esc(st.tagline || "")}</p>
       <p class="cast-shops">お店：${names.slice(0, st.stores.start).map(esc).join("・")}の${st.stores.start}店舗。めざすは${st.stores.goal}店舗</p>
@@ -108,6 +108,7 @@
     $(".scene-skip", ov).addEventListener("click", () => close()); $(".cast-go", ov).addEventListener("click", () => { close(); if (o.onGo) setTimeout(o.onGo, 350); });
     const sb = $(".cast-story", ov); if (sb) sb.addEventListener("click", () => { close(); setTimeout(() => playProlog(st, false), 350); });
     document.addEventListener("keydown", onKey);
+    ov.querySelectorAll("[data-person]").forEach(b => b.addEventListener("click", () => { close(); setTimeout(() => playPerson(st, b.dataset.person), 350); }));
     sceneOpened(close);
     $(".cast-go", ov).focus({ preventScroll: true });
   }
@@ -116,6 +117,12 @@
     markSeen("prologue");
     playScene({ story: st, lines: st.prologue, title: "マル食堂へ、ようこそ", img: st.prologueImg || "cast-all", endLabel: first ? "つぎへ：登場人物" : "閉じる",
       done: byPop => { if (first && !byPop && !seen("cast")) { markSeen("cast"); setTimeout(() => { if (!$("#scene-ov")) showCast({ story: st, first: true, onGo }); }, 350); } } });
+  }
+  /* 人物の過去の物語（章を3つクリアするごとに1人分。条件は data の people） */
+  function playPerson(st, who) { const p = (st.people || []).find(x => x.who === who), c = castOf(st, who); if (p && c) playScene({ story: st, lines: p.lines, part: c.name + "の物語", title: p.title, img: p.img, endLabel: "閉じる" }); }
+  function personBtn(rw, who) {
+    const p = rw.people.find(x => x.who === who); if (!p) return "";
+    return p.got ? `<button class="btn secondary cast-past" data-person="${esc(who)}" type="button">過去の物語「${esc(p.title)}」を読む</button>` : `<div class="cast-lock">過去の物語：あと${p.left}章クリアで開きます</div>`;
   }
   const seenKey = id => "kirimori_seen_" + id;
   const seen = id => { try { return localStorage.getItem(seenKey(id)) === "1"; } catch (e) { return true; } };
@@ -164,6 +171,15 @@
   const DIAG = C.diagName || "実力診断"; // 販売版は「実力チェック」（記録用の名前・IDは変えない）
   const chapterInfo = ch => window.KDRules.chapterStatus(ch, id => Store.stage(id), id => (qByStage[id] || []).length); // 本人・管理者・販売元で同じ判定（js/rules.js）
   const chapterDone = ch => LP.units(ch).length ? LP.complete(ch) : window.KDRules.isFinished(chapterInfo(ch));
+  /* ごほうび：判定は js/rules.js。学習日は、端末で数えた日と、記録に残る日（最後にやった日・クリアした日）を合わせる */
+  function rewardsOf(t) {
+    const s = Store.load(), chs = chaptersOf(t), lp = chs.some(c => LP.units(c).length), D = window.KDRules, st = storyOf(t);
+    const days = new Set(s.days || []); Object.values(s.stages || {}).forEach(r => [r.last, r.clearedAt].forEach(x => { const d = D.dayOf(x); if (d) days.add(d); }));
+    return D.rewards({ chapters: chs, levels: lp ? [] : levelsOf(t), people: (st && st.people) || [], get: id => Store.stage(id), days: [...days], solved: s.solved, combo: s.comboBest,
+      status: ch => lp ? { state: chapterDone(ch) ? "done" : "open", stagesDone: 0, stagesAll: 0 } : chapterInfo(ch) });
+  }
+  const rwKey = (b, t) => b.kind === "chapter" ? b.id : b.kind === "level" ? t + ":" + b.id : b.kind + ":" + b.id; // 学習日とがんばりは、どの道でも同じ1つ
+  const rewardIds = t => { const r = rewardsOf(t); return r.badges.filter(b => b.got).map(b => rwKey(b, t)).concat(r.people.filter(p => p.got).map(p => p.id)); };
   const scoredStages = stagesFlat.concat(Object.values(LP.stages));
   const findStage = id => LP.find(id) || stagesFlat.find(st => st.id === id);
   const trackStages = t => stagesFlat.filter(s => trackOf(s.chapter) === t);
@@ -250,6 +266,7 @@
     if (navRestoring || !h || view === "name" || h.v === "name" || (view === "result" && h.v === "stage") || (navKey(h) === navKey(st) && !h.scene)) return navWrite(st, false);
     const prev = navStack[h.n - 1];
     if (prev && !h.scene && view !== "stage" && view !== "result" && navKey(prev) === navKey(st)) { navSkip++; history.back(); return; } // 1つ前と同じ画面：戻るで行く
+    navGuardUntil = 0; // 自分で次の画面へ進んだ：戻った直後でも、物語の場面を履歴に積む
     navWrite(st, true);
   }
   /* 物語の場面を開いたとき：1つ積む（戻るで閉じるため）。閉じたら積んだ分を戻す */
@@ -681,6 +698,12 @@
     if (q.type === "order") return [].concat(raw).map(i => (q.items || [])[i]).join(" → ");
     return q.choices && typeof raw === "number" ? String(q.choices[raw]) : String(raw);
   }
+  /* コンボ：続けて正解した数。3問からは目立たせ、5の倍数で紙吹雪。まちがえたら静かに0へ（責めない） */
+  function comboTag() {
+    const n = Store.load().combo || 0; if (n < 2) return "";
+    if (n % 5 === 0) { confetti(); buzz([20, 40, 20, 40, 60]); } else if (n >= 3) buzz(25);
+    return `<span class="combo${n >= 10 ? " c10" : n >= 5 ? " c5" : n >= 3 ? " c3" : ""}"><b>${n}</b>問連続${n >= 10 ? "！！" : n >= 3 ? "！" : ""}</span>`;
+  }
   const rightRaw = q => q.type === "order" ? (q.items || []).map((_, i) => i) : q.answer;
   function finishQuestion(q, ok, detail, raw) {
     current.answered = true;
@@ -690,7 +713,7 @@
     Store.answered(q.id, ok);
     const fk = qField(q), fv = current.fields[fk] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[fk] = fv;
     const fb = $("#q-fb"); fb.className = "fb " + (ok ? "good" : "bad");
-    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? (q.flow ? "" : LP.chart(LP.find(q.guide).unit)) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${q.flow ? expWithFlow(q) : expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
+    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${ok ? comboTag() : ""}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? (q.flow ? "" : LP.chart(LP.find(q.guide).unit)) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${q.flow ? expWithFlow(q) : expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
       <div class="row" style="margin-top:8px"><span class="src">${esc(q.source || "")}</span></div>
       <div class="markbtns"><span class="muted">${ok ? "たまたま当たった・自信がないときも" : "あとで見直す印"}：</span>${(() => { const on = Store.isHard(q.id) && current.hard.includes(q.id); return `<button class="hardbtn${on ? " on" : ""}" data-mark="hard" type="button" aria-pressed="${on}">${on ? "✓ " : ""}${MARK.hard.label}</button>`; })()}</div>`;
     fb.querySelectorAll("[data-mark]").forEach(b => b.addEventListener("click", () => {
@@ -826,7 +849,8 @@
     current.done = true; current.rk = ++quizSeq; lastResult = current; // 結果は履歴でステージの場所に置きかわる（戻ると章へ）
     const chBefore = current.chapter && current.kind !== "diag" && current.kind !== "exam" ? current.chapter : null, chWasDone = chBefore ? chapterDone(chBefore) : true;
     const n = current.qs.length, rate = current.correct / n, secs = Math.round((Date.now() - current.started) / 1000);
-    const s = Store.load();
+    const s = Store.load(), rwTrack = current.track || (current.chapter ? trackOf(current.chapter) : homeTrack);
+    if (!Array.isArray(s.announced)) s.announced = rewardIds(rwTrack).filter(id => !id.startsWith("day:")); // 初めてのとき：すでに持っている分は知らせない
     const wrongIds = current.wrong.map(q => q.id), unsure = current.qs.filter(q => current.hard.includes(q.id) && !wrongIds.includes(q.id));
     unsure.forEach(q => { const fv = current.fields[qField(q)]; if (fv && fv.c > 0) fv.c--; }); // 自信のない正解は、分野の実力に数えない
     const sure = current.correct - unsure.length; current.sure = sure;
@@ -936,8 +960,9 @@
     $("#r-chapter").onclick = () => current.kind === "review" ? showMarkList() : (current.kind === "diag" || current.kind === "exam") ? renderHome(current.track || "keiri") : openChapter(current.chapter.id);
     $("#r-chapter").textContent = current.kind === "review" ? "苦手克服の一覧へ" : (current.kind === "diag" || current.kind === "exam") ? "マップへ" : "章に戻る";
     $("#r-send").textContent = Sheet.enabled ? "送信中…" : "（記録先の設定なし・この端末にのみ保存）";
+    const fresh = newRewards(rwTrack, r.badge);
     show("result");
-    if (cleared) confetti();
+    if (cleared && !fresh.length) confetti();
     const chEnded = chBefore && !chWasDone && chapterDone(chBefore);
     const endScenes = delay => {
       if (!chEnded) return;
@@ -949,8 +974,12 @@
     };
     /* 理解度チェックを初めてクリア：仲間が成長をほめる場面（2026-12-14）→ 章の結末 */
     const pst = ckPraise && storyOf(trackOf(ckPraise)), pcs = pst && (pst.chapters || {})[ckPraise.id];
-    if (pcs && pcs.check && pcs.check.clear) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: pst, lines: pcs.check.clear, part: pcs.part, title: `第${ckPraise.no}章　クリア！`, endLabel: chEnded && pcs.outro ? "章の結末へ" : "閉じる", done: byPop => { if (!byPop) endScenes(400); } }), 900);
-    else endScenes(900);
+    const onResult = () => $("#result").classList.contains("active");
+    if (fresh.length) setTimeout(() => onResult() && !$("#scene-ov") && reveal(fresh, () => onResult() && scenes(0)), 500); else scenes(900);
+    function scenes(delay) {
+    if (pcs && pcs.check && pcs.check.clear) setTimeout(() => $("#result").classList.contains("active") && playScene({ story: pst, lines: pcs.check.clear, part: pcs.part, title: `第${ckPraise.no}章　クリア！`, endLabel: chEnded && pcs.outro ? "章の結末へ" : "閉じる", done: byPop => { if (!byPop) endScenes(400); } }), delay);
+    else endScenes(delay);
+    }
     const res = await Sheet.flush();
     $("#r-send").textContent = !Sheet.enabled ? "（記録先の設定なし・この端末にのみ保存）" : res.pin ? rejectMsg(res.reason) : res.sent && !res.pending ? `記録しました（${res.sent}件）` : (Store.syncState().code === "save-failed" ? "この端末に保存できていません。このタブを閉じる前に、通信できる場所で「再送」を押してください" : `送信待ち ${res.pending || 0}件。通信できたら自動で送ります`);
     renderHomeQuiet();
@@ -1083,16 +1112,79 @@
     const has = fs => fs.some(f => fieldScore(f.id) != null);
     const chart = (title, fs) => `<div class="mp-chart"><h3>${esc(title)}</h3>${radar(fs)}${scoreList(fs)}${strongWeak(fs)}</div>`;
     const charts = (has(C.fields) ? chart(C.scoreTitle || "記帳・決算の点数", C.fields) : "") + XT.map(x => has(x.fields || []) ? chart(x.name + "の点数", x.fields) : "").join("");
+    /* バッジ棚：道ごと。道が1つ（販売版）ならそのまま、複数なら折りたたむ（いちばん進んでいる道だけ開く） */
+    const tracks = ["keiri"].concat(XT.map(x => x.track)).filter(t => chaptersOf(t).length), old = Array.isArray(s.announced) ? new Set(s.announced) : null, isNew = id => !!old && !old.has(id);
+    const top = tracks.map(t => [t, rewardsOf(t).done]).sort((a, b) => b[1] - a[1])[0][0];
+    const shelves = tracks.length === 1 ? shelf(tracks[0], isNew) : tracks.map(t => `<details class="rw-fold"${t === top ? " open" : ""}><summary>${esc(TRACK_NAME[t])}のバッジ</summary>${shelf(t, isNew)}</details>`).join("");
+    s.announced = [...new Set([...(old || []), ...tracks.flatMap(rewardIds)])]; Store.save();
     host.innerHTML = `
       <div class="mp-tiles">${tile(TRACK_NAME.keiri, "keiri")}${XT.map(x => tile(TRACK_NAME[x.track], x.track)).join("")}${(() => { const n = weakItems().length; return `<button class="mp-tile mp-mark" id="mp-weak" data-marks="hard" type="button"><span>苦手克服</span><b>${n}<small>問</small></b><small class="muted">${n ? "解き直す →" : "まだありません"}</small></button>`; })()}</div>
+      ${shelves}
       ${charts ? `<div class="mp-charts">${charts}</div>`
         : `<div class="mp-empty"><p class="muted">まだ記録がありません。最初のステージをクリアすると、ここに進み具合と得意・苦手のグラフが出ます。${opt.noDiag ? "" : `${DIAG}を受けると、全分野の得意・苦手が一度に分かります。`}</p>${opt.noDiag ? "" : `<button class="btn" id="mp-diag" type="button">${DIAG}を受ける</button>`}</div>`}`;
+    host.querySelectorAll(".rw-shelf").forEach(bindShelf);
     const b = host.querySelector("#mp-diag"); if (b) b.addEventListener("click", () => startDiag());
     host.querySelectorAll("[data-marks]").forEach(x => x.addEventListener("click", () => showMarkList()));
   }
 
+  /* マイページのバッジ棚。押すと、もらい方と次の一手が出る。未獲得は薄く見せる */
+  const rwFace = b => b.kind === "chapter" ? `<img src="img/${esc(b.ch.img)}.jpg" alt="" loading="lazy">` : `<b>${{ level: "修了", day: b.goal + "<small>日</small>", try: { solve: "100<small>問</small>", combo: "10<small>連続</small>", full: "満点" }[b.id] }[b.kind]}</b>`;
+  const rwCap = b => b.kind === "chapter" ? b.ch.no + "章" : b.kind === "level" ? b.name.replace(/編? 修了$/, "") : b.kind === "day" ? "学習日" : { solve: "累計", combo: "正解", full: "チェック" }[b.id];
+  function shelf(t, isNew) {
+    const r = rewardsOf(t), st = storyOf(t), got = r.badges.filter(b => b.got).length;
+    const cell = b => `<button class="rw ${b.kind}${b.got ? " got" : ""}${b.wait ? " wait" : ""}" data-rw="${esc(b.id)}" type="button" aria-label="${esc(b.name)}（${b.got ? "獲得済み" : b.wait ? "あとチェックだけ" : "まだ"}）"><span class="rw-m">${rwFace(b)}</span><span class="rw-c">${esc(rwCap(b))}</span>${b.got && isNew(rwKey(b, t)) ? '<i class="rw-new">NEW</i>' : b.wait ? '<i class="rw-wait">あと少し</i>' : ""}</button>`;
+    const nx = r.badges.find(b => b.wait) || r.badges.filter(b => b.kind === "chapter" && !b.got).sort((a, b) => b.p - a.p)[0], np = r.people.find(p => !p.got);
+    const ppl = r.people.map(p => `<button class="rw person${p.got ? " got" : ""}" data-pp="${esc(p.who)}" type="button" aria-label="${esc(castOf(st, p.who).short)}の物語（${p.got ? "読めます" : `あと${p.left}章`}）"><span class="rw-m"><img src="img/face-${esc(p.who)}.jpg" alt=""></span><span class="rw-c">${esc(castOf(st, p.who).short)}<small>${p.got ? "物語を読む" : `あと${p.left}章`}</small></span>${p.got && isNew(p.id) ? '<i class="rw-new">NEW</i>' : ""}</button>`).join("");
+    return `<section class="rw-shelf" data-track="${esc(t)}"><div class="rw-head"><h3>バッジ</h3><span><b>${got}</b> / ${r.badges.length}</span></div>
+      ${nx ? `<p class="rw-next">次のバッジ：<b>${esc(nx.name)}</b>${nx.wait ? "（あとは理解度チェックだけ）" : nx.left ? `（あと${nx.left}ステージとチェック）` : ""}</p>${nx.p ? `<div class="fb-bar rw-bar"><i class="ok" style="width:${nx.p}%"></i></div>` : ""}` : ""}
+      <div class="rw-grid">${r.badges.filter(b => b.kind === "chapter").map(cell).join("")}</div>
+      <h4>続ける・がんばる<small>学習した日：合わせて${r.days}日</small></h4><div class="rw-grid five">${r.badges.filter(b => b.kind !== "chapter").map(cell).join("")}</div>
+      ${ppl ? `<h4>人物の過去の物語<small>${np ? `あと${np.left}章クリアで、${esc(castOf(st, np.who).short)}の物語が開きます` : "全員分が開きました"}</small></h4><div class="rw-grid ppl">${ppl}</div>` : ""}
+      <div class="rw-info" role="status" hidden></div></section>`;
+  }
+  function bindShelf(box) {
+    const t = box.dataset.track, r = rewardsOf(t), st = storyOf(t), info = box.querySelector(".rw-info");
+    const tell = (after, html, go) => { const g = after.closest(".rw-grid"); g.after(info); info.hidden = false; info.innerHTML = html; const b = info.querySelector("button"); if (b && go) b.addEventListener("click", go); };
+    box.querySelectorAll("[data-rw]").forEach(x => x.addEventListener("click", () => {
+      const b = r.badges.find(v => v.id === x.dataset.rw), ch = b.ch;
+      tell(x, `<b>${esc(b.name)}</b><span>${b.got ? "獲得しました" : esc(b.how)}${!b.got && b.goal > 1 ? `（いま ${b.have} / ${b.goal}）` : ""}</span>${ch ? `<button class="btn secondary" type="button">${b.wait ? "理解度チェックを受ける" : "この章を開く"}</button>` : ""}`, () => b.wait ? startCheck(ch.id) : openChapter(ch.id));
+    }));
+    box.querySelectorAll("[data-pp]").forEach(x => x.addEventListener("click", () => {
+      const p = r.people.find(v => v.who === x.dataset.pp); if (p.got) return playPerson(st, p.who);
+      tell(x, `<b>${esc(castOf(st, p.who).short)}の物語</b><span>あと${p.left}章クリアすると開きます。どの章からでも大丈夫です</span>`);
+    }));
+  }
+  /* 結果の画面：新しく増えたバッジと物語を知らせる（章バッジは今までの表示のまま） */
+  function newRewards(t, host) {
+    const s = Store.load(), r = rewardsOf(t), st = storyOf(t), old = new Set(s.announced || []);
+    const bs = r.badges.filter(b => b.got && b.kind !== "chapter" && !old.has(rwKey(b, t))), ps = r.people.filter(p => p.got && !old.has(p.id));
+    s.announced = [...new Set([...old, ...rewardIds(t)])]; Store.save();
+    const items = r.badges.filter(b => b.got && b.kind === "chapter" && !old.has(b.id)).concat(bs).map(b => ({ face: rwFace(b), img: b.kind === "chapter", top: "バッジを獲得", name: b.name }))
+      .concat(ps.map(p => ({ face: `<img src="img/face-${esc(p.who)}.jpg" alt="">`, img: true, top: castOf(st, p.who).short + "の過去の物語が開きました", name: p.title })));
+    if (bs.length) host.insertAdjacentHTML("beforeend", `<div class="fb good rw-got"><div class="ttl">新しいバッジ：${bs.map(b => `「${esc(b.name)}」`).join("")}</div></div>`);
+    ps.forEach(p => { host.insertAdjacentHTML("beforeend", `<div class="fb good rw-got"><div class="ttl">${esc(castOf(st, p.who).short)}の過去の物語が開きました</div><button class="btn secondary" data-person="${esc(p.who)}" type="button">「${esc(p.title)}」を読む</button></div>`); });
+    host.querySelectorAll("[data-person]").forEach(b => b.addEventListener("click", () => playPerson(st, b.dataset.person)));
+    return items;
+  }
+  /* 受け取りの演出：獲得したものを1つずつ、光とともに出す。押すと次へ。戻るでも閉じる */
+  function reveal(items, after) {
+    const old = $("#scene-ov"); if (old) old.remove();
+    const ov = el("div", "scene-ov rv-ov"); ov.id = "scene-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "獲得したもの");
+    document.body.appendChild(ov); let i = 0;
+    const close = byPop => { ov.remove(); document.removeEventListener("keydown", onKey); sceneClosed(byPop === true); if (byPop !== true) setTimeout(after, 400); };
+    const onKey = e => { if (e.key === "Escape") close(); };
+    const draw = () => {
+      const x = items[i], last = i === items.length - 1;
+      ov.innerHTML = `<div class="rv-box"><div class="rv-top">${esc(x.top)}</div><div class="rv-stage"><i class="rv-rays"></i><div class="rv-medal${x.img ? " img" : ""}">${x.face}</div></div><div class="rv-name">${esc(x.name)}</div>${items.length > 1 ? `<div class="rv-n">${i + 1} / ${items.length}</div>` : ""}<button class="btn block lg scene-skip rv-go" type="button">${last ? "受け取る" : "受け取って次へ"}</button></div>`;
+      $(".rv-go", ov).addEventListener("click", () => { if (last) return close(); i++; draw(); });
+      $(".rv-go", ov).focus({ preventScroll: true }); confetti(); buzz([30, 60, 60]);
+    };
+    document.addEventListener("keydown", onKey); sceneOpened(close); draw();
+  }
+  const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { } }; // 対応するスマホだけ、軽く震える
+
   /* 検証用フック */
-  window.KichoDojo = { flowTable, playProlog, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
+  window.KichoDojo = { flowTable, playProlog, playPerson, rewardsOf, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };
 
   /* ---------- 起動 ---------- */
   $("#ver").textContent = "版 " + C.version + "・問題 " + Q.length + "問";

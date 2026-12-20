@@ -24,6 +24,11 @@ window.Store = (function () {
     orphan: [],     // 持ち主が分からない旧い未送信分（自動では送らない）
     wts: {},        // 問題 id → [1=苦手/0=外れた, 連続正解, 時刻ms]（同期用の最新状態）
     wdelta: {},     // 次の記録に付けて送る苦手の変化
+    days: [],       // 1問でも解いた日（日本時間の YYYY-MM-DD。重複なし）
+    ddelta: [],     // 次の記録に付けて送る、新しく増えた日
+    solved: 0,      // 解いた問題の累計
+    combo: 0,       // いま続いている連続正解
+    comboBest: 0,   // 連続正解の最高
     createdAt: new Date().toISOString()
   });
   let state = null;
@@ -39,6 +44,8 @@ window.Store = (function () {
     if (!state.streak || typeof state.streak !== "object") state.streak = {};
     if (!state.wts || typeof state.wts !== "object") state.wts = {};
     if (!state.wdelta || typeof state.wdelta !== "object") state.wdelta = {};
+    if (!Array.isArray(state.days)) state.days = [];
+    if (!Array.isArray(state.ddelta)) state.ddelta = [];
     if (!Array.isArray(state.orphan)) state.orphan = [];
     if (!Array.isArray(state.queue)) state.queue = [];
     if (state.queue.some(l => l && l.owner == null)) { state.orphan = state.orphan.concat(state.queue.filter(l => l && l.owner == null)); state.queue = state.queue.filter(l => l && l.owner != null); save(); } // 旧い未送信分は持ち主が分からない
@@ -62,6 +69,11 @@ window.Store = (function () {
     if (Object.keys(s.wdelta).length) { // 苦手の変化を、この記録に乗せて送る
       let f = {}; try { f = typeof o.fields === "string" ? JSON.parse(o.fields || "{}") || {} : (o.fields || {}); } catch (e) { f = {}; }
       f._w = Object.assign({}, f._w || {}, s.wdelta); o.fields = JSON.stringify(f); s.wdelta = {};
+    }
+    if (s.comboNew) { let f = {}; try { f = typeof o.fields === "string" ? JSON.parse(o.fields || "{}") || {} : (o.fields || {}); } catch (e) { f = {}; } f._c = s.comboBest; o.fields = JSON.stringify(f); s.comboNew = false; } // 連続正解の最高が伸びたとき
+    if (s.ddelta.length) { // 解いた日も乗せて送る（途中でやめた日も、端末を変えて残るように）
+      let f = {}; try { f = typeof o.fields === "string" ? JSON.parse(o.fields || "{}") || {} : (o.fields || {}); } catch (e) { f = {}; }
+      f._d = s.ddelta.slice(); o.fields = JSON.stringify(f); s.ddelta = [];
     }
     return o;
   }
@@ -107,8 +119,11 @@ window.Store = (function () {
   function toggleHard(qid, on) { const s = load(); const i = s.hard.indexOf(qid); if (on && i < 0) s.hard.push(qid); if (!on && i >= 0) s.hard.splice(i, 1); if (on) delete s.streak[qid]; markWeak(qid, on || s.miss.includes(qid)); save(); }
   function isHard(qid) { return load().hard.includes(qid); }
   /* 答えた結果で苦手を更新する：間違えたら苦手に入れて数え直し。自信を持って2回続けて正解したら、苦手（間違えた・むずかしかった）から外す */
+  function touchDay() { const s = load(), d = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); if (!s.days.includes(d)) { s.days.push(d); s.ddelta.push(d); } }
   function answered(qid, ok) {
-    const s = load();
+    const s = load(); touchDay();
+    s.solved = (s.solved || 0) + 1; s.combo = ok ? (s.combo || 0) + 1 : 0;
+    if (s.combo > (s.comboBest || 0)) { s.comboBest = s.combo; s.comboNew = true; }
     if (!ok) { if (!s.miss.includes(qid)) s.miss.push(qid); delete s.streak[qid]; markWeak(qid, true); save(); return; }
     if (!s.miss.includes(qid) && !s.hard.includes(qid)) { save(); return; }
     s.streak[qid] = (s.streak[qid] || 0) + 1;
@@ -141,6 +156,8 @@ window.Store = (function () {
     });
     // 実力チェックの回数：サーバーが数えた完了数（記録IDの重複なし）と、端末の数の多い方（端末を変えても次の回の問題）
     Object.entries(remote.diagN || {}).forEach(([t, n]) => { s.diagRuns = s.diagRuns || {}; if ((Number(n) || 0) > (s.diagRuns[t] || 0)) s.diagRuns[t] = Number(n); });
+    s.solved = Math.max(s.solved || 0, Number(remote.solved) || 0); s.comboBest = Math.max(s.comboBest || 0, Number(remote.combo) || 0);
+    (remote.days || []).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !s.days.includes(d)) s.days.push(d); });
     if (remote.diag && remote.diag.fields && (!s.diag || (remote.diag.at || "") > (s.diag.at || ""))) s.diag = remote.diag;
     Object.entries(remote.diagT || {}).forEach(([t, d]) => { if (!d || !d.fields) return; s.diagT = s.diagT || {}; const l = s.diagT[t]; if (!l || (d.at || "") > (l.at || "")) s.diagT[t] = d; });
     // 苦手：問題ごとの最新（weak）を、時刻の新しい方で取り込む。weak を持たない旧い問題だけ、従来どおり和集合

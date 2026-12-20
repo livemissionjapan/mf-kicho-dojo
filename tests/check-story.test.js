@@ -52,6 +52,7 @@ test("画面：初めての理解度チェックでやり取り → 問題。ク
   // 全問正解でクリア
   await page.evaluate(() => { const c = window.KichoDojo.current; c.correct = c.qs.length; c.i = c.qs.length - 1; c.answered = true; const nx = document.querySelector("#q-next"); nx.style.display = ""; nx.click(); });
   await page.waitForSelector("#result.active");
+  await page.waitForSelector(".rv-ov"); while (await page.$(".rv-go")) await page.click(".rv-go"); // 受け取りの演出（2026-12-21）→ 仲間がほめる場面
   await page.waitForSelector("#scene-ov .scene-lines", { timeout: 20000 });
   assert.match(await page.textContent("#scene-ov .scene-title"), /クリア/);
   await page.click("#scene-ov .scene-skip");

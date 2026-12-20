@@ -716,8 +716,8 @@
     mc: mcLike, case: mcLike,
     sort2(q, box) {
       const g = el("div", "choices two");
-      q.choices.forEach((c, i) => { const b = el("button", "choice", esc(c)); b.type = "button"; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, i, q.answer); finishQuestion(q, i === q.answer, "", i); }); g.appendChild(b); });
-      box.appendChild(g);
+      q.choices.forEach((c, i) => { const b = el("button", "choice", esc(c)); b.type = "button"; b.dataset.idx = i; g.appendChild(b); });
+      pickThenGo(q, box, g);
     },
     journal(q, box) {
       const picked = {}; const wrap = el("div", "journal");
@@ -803,11 +803,22 @@
   function mcLike(q, box) {
     const allNum = q.choices.every(isNum);
     const g = el("div", "choices" + (allNum ? " numchoices" : "")); const order = shuffle(q.choices.map((c, i) => i));
-    order.forEach((idx, k) => { const b = el("button", "choice", `<span class="k">${"ABCD"[k]}</span>${allNum ? numHtml(q.choices[idx]) : `<span>${esc(q.choices[idx])}</span>`}`); b.type = "button"; b.dataset.idx = idx; b.addEventListener("click", () => { if (current.answered) return; lockChoices(g, idx, q.answer); finishQuestion(q, idx === q.answer, "", idx); }); g.appendChild(b); });
-    box.appendChild(g);
+    order.forEach((idx, k) => { const b = el("button", "choice", `<span class="k">${"ABCD"[k]}</span>${allNum ? numHtml(q.choices[idx]) : `<span>${esc(q.choices[idx])}</span>`}`); b.type = "button"; b.dataset.idx = idx; g.appendChild(b); });
+    pickThenGo(q, box, g);
+  }
+  /* 選ぶ → 一番下の「この答えで回答する」で確定（2026-12-20：スマホで画面を動かすときに触れただけで答えになっていた）。確定するまでは何度でも選び直せる */
+  function pickThenGo(q, box, g) {
+    let picked = null; const bs = [...g.querySelectorAll(".choice")];
+    const go = el("button", "btn block q-go", "この答えで回答する"); go.type = "button"; go.disabled = true;
+    bs.forEach(b => { b.setAttribute("aria-pressed", "false"); b.addEventListener("click", () => {
+      if (current.answered) return; picked = Number(b.dataset.idx); go.disabled = false;
+      bs.forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    }); });
+    go.addEventListener("click", () => { if (current.answered || picked == null) return; go.disabled = true; lockChoices(g, picked, q.answer); finishQuestion(q, picked === q.answer, "", picked); });
+    box.append(g, go);
   }
   function lockChoices(g, picked, answer) {
-    g.querySelectorAll(".choice").forEach((b, k) => { const idx = b.dataset.idx != null ? Number(b.dataset.idx) : k; b.disabled = true; if (idx === answer) b.classList.add("correct"); else if (idx === picked) b.classList.add("wrong"); });
+    g.querySelectorAll(".choice").forEach((b, k) => { const idx = b.dataset.idx != null ? Number(b.dataset.idx) : k; b.disabled = true; b.classList.remove("sel"); if (idx === answer) b.classList.add("correct"); else if (idx === picked) b.classList.add("wrong"); });
   }
 
   /* ---------- 結果 ---------- */

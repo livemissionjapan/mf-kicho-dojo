@@ -89,7 +89,7 @@ test("どの画面幅でも崩れない", { timeout: 600000 }, async t => {
         await page.evaluate(id => window.KichoDojo.showQuestion(id), id); await check(`問題 ${k}`);
         // 答えて解説を出す
         const answered = await page.evaluate(() => {
-          const b = document.querySelector("#q-body .choice:not([disabled])"); if (b) { b.click(); return true; }
+          const b = document.querySelector("#q-body .choice:not([disabled])"); if (b) { b.click(); document.querySelector("#q-body .q-go").click(); return true; }
           const sel = document.querySelectorAll("#q-body select"); sel.forEach(s => { s.selectedIndex = 1; s.dispatchEvent(new Event("change", { bubbles: true })); });
           const tr = document.querySelector("#q-body tbody tr"); if (tr) tr.click();
           const go = [...document.querySelectorAll("#q-body .btn")].find(x => !x.disabled); if (go) { go.click(); return true; } return false;
@@ -155,7 +155,7 @@ test("ブラウザの戻るで、1つ前に見ていた画面に戻る（受講�
   const back = async () => { await page.goBack(); await page.waitForTimeout(250); };
   const fwd = async () => { await page.goForward(); await page.waitForTimeout(250); };
   const answer = () => page.evaluate(() => {
-    const b = document.querySelector("#q-body .choice:not([disabled])"); if (b) { b.click(); return; }
+    const b = document.querySelector("#q-body .choice:not([disabled])"); if (b) { b.click(); document.querySelector("#q-body .q-go").click(); return; }
     const tr = document.querySelector("#q-body tbody tr"); if (tr) tr.click();
     document.querySelectorAll("#q-body .chip").forEach(c => c.click());
     const go = [...document.querySelectorAll("#q-body .btn")].find(x => !x.disabled); if (go) go.click();

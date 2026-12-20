@@ -93,7 +93,7 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
   await t.test("答えたあとの印は「むずかしかった」1つだけ（たまたま当たったも含む）", async () => {
     const qid = await page.evaluate(() => window.KichoDojo.Q.find(q => q.id.startsWith("qr1-") && q.type === "mc").id);
     await page.evaluate(id => window.KichoDojo.showQuestion(id), qid);
-    await page.evaluate(() => { const q = window.KichoDojo.current.qs[window.KichoDojo.current.i]; const b = [...document.querySelectorAll("#q-body .choice")].find(x => Number(x.dataset.idx) === q.answer); b.click(); });
+    await page.evaluate(() => { const q = window.KichoDojo.current.qs[window.KichoDojo.current.i]; const b = [...document.querySelectorAll("#q-body .choice")].find(x => Number(x.dataset.idx) === q.answer); b.click(); document.querySelector("#q-body .q-go").click(); });
     assert.equal(await page.locator("#q-fb [data-mark]").count(), 1);
     assert.equal(await page.locator("#q-fb [data-mark=lucky]").count(), 0);
     assert.match(await page.textContent("#q-fb .markbtns"), /たまたま/);
@@ -110,7 +110,7 @@ test("画面：苦手克服・印・送る記録・物語の場面", { timeout: 
         const c = window.KichoDojo.current, q = c.qs[c.i];
         const bs = [...document.querySelectorAll("#q-body .choice")];
         const b = first ? bs.find(x => Number(x.dataset.idx) !== q.answer) : bs.find(x => Number(x.dataset.idx) === q.answer);
-        if (b) b.click(); else { c.answered = true; }
+        if (b) { b.click(); document.querySelector("#q-body .q-go").click(); } else { c.answered = true; }
       }, i === 0);
       if (i === 1) await page.click("#q-fb [data-mark=hard]"); // 2問目は正解したが自信がない
       await page.click("#q-next");

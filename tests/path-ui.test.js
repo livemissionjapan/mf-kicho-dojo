@@ -60,6 +60,7 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
       const wrong = mistakes.includes(c.i);
       const idx = wrong ? (q.answer + 1) % q.choices.length : q.answer;
       document.querySelector('#q-body [data-idx="' + idx + '"]').click();
+      document.querySelector('#q-body .q-go').click();
       if (!document.querySelector(wrong ? "#q-fb.bad" : "#q-fb.good")) throw Error("採点不一致: " + q.id);
       document.querySelector("#q-next").click();
     }

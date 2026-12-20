@@ -634,3 +634,8 @@ body{line-height:1.7}
   .flowt tbody tr:last-child{border-bottom:0;background:var(--accent-soft)}
   .flowt tbody tr:last-child td{background:none}
 }
+/* 選択肢：選んだものをはっきり見せる。スマホは左右に空きをとり、指で画面を動かしやすくする（2026-12-20） */
+.choice.sel{box-shadow:inset 0 0 0 1px var(--accent)}
+.choice.sel .k{background:var(--accent);color:#fff}
+.q-go{margin:6px 0 10px;min-height:52px;font-size:16px}
+@media (max-width:640px){.choices{margin-left:16px;margin-right:16px;gap:12px}}

@@ -12,6 +12,7 @@ test("5問ずつ進み、章末の10問に合格して次の章・コース修�
   });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const p = await browser.newPage({ viewport: { width: 375, height: 810 } });
+  await p.addLocatorHandler(p.locator(".rv-go"), async b => { while (await b.count()) await b.click(); }); // 途中でバッジ（10問連続・累計100問）を獲得すると、受け取りの画面が出る
   p.setDefaultTimeout(6000);
   const errors = [];
   p.on("pageerror", e => errors.push(e.message));

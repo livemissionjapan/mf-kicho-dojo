@@ -674,3 +674,5 @@ body{line-height:1.7}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes medal{0%{transform:scale(0) rotate(-200deg)}100%{transform:none}}
 @media (prefers-reduced-motion: reduce){.rv-rays,.rv-medal,.combo,.rv-box{animation:none}.confetti{display:none}}
 @media (max-width:359px){.rw-grid.five{grid-template-columns:repeat(4,minmax(0,1fr))}} /* 幅320のスマホで、バッジの下の文字が切れないように */
+/* iPhone の振動：ボタンの上に重ねる、見えないスイッチ */
+.hp-w{position:relative}.hp{position:absolute;inset:0;z-index:1;overflow:hidden;opacity:0;cursor:pointer}.hp[hidden],.btn:disabled + .hp{display:none}.hp input{width:100%;height:100%;margin:0}

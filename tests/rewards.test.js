@@ -39,7 +39,7 @@ test("人物の物語：3章ごとに1人。どの3章でも開く。字数・�
 
 test("画面：マイページの棚・鍵のかかった物語・章クリアでの解放・解いた日だけ数える", { timeout: 120000 }, async t => {
   const s = await start(); s.props.SELF_REGISTER = "1";
-  const browser = await chromium.launch({ channel: "chrome", headless: true }); t.after(async () => { await browser.close(); await s.close(); });
+  let browser; t.after(async () => { if (browser) await browser.close(); await s.close(); }); browser = await chromium.launch({ channel: "chrome", headless: true }); // 起動に失敗してもサーバーは閉じる（閉じないとテストが終わらない）
   const page = await browser.newPage({ viewport: { width: 375, height: 700 } }), errs = []; page.on("pageerror", e => errs.push(e.message));
   await page.goto(s.url); await page.evaluate(() => ["prologue", "cast"].forEach(k => localStorage.setItem("kirimori_seen_" + k, "1")));
   await page.fill("#name-input", "saburo@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go"); await page.waitForSelector("#track.active");
@@ -70,11 +70,24 @@ test("画面：マイページの棚・鍵のかかった物語・章クリア�
 
 test("コンボ：続けて正解すると数が増え、まちがえると0に戻る。最高は残り、記録に乗せて送る", { timeout: 60000 }, async t => {
   const s = await start(); s.props.SELF_REGISTER = "1";
-  const browser = await chromium.launch({ channel: "chrome", headless: true }); t.after(async () => { await browser.close(); await s.close(); });
+  let browser; t.after(async () => { if (browser) await browser.close(); await s.close(); }); browser = await chromium.launch({ channel: "chrome", headless: true }); // 起動に失敗してもサーバーは閉じる（閉じないとテストが終わらない）
   const page = await browser.newPage(); await page.goto(s.url); await page.evaluate(() => ["prologue", "cast"].forEach(k => localStorage.setItem("kirimori_seen_" + k, "1")));
   await page.fill("#name-input", "shiro@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go"); await page.waitForSelector("#track.active");
   const ans = ok => page.evaluate(ok => { const K = window.KichoDojo, q = K.Q.find(x => x.id.startsWith("qr1-") && x.type === "mc"); K.showQuestion(q.id); const b = [...document.querySelectorAll("#q-body .choice")].find(x => (Number(x.dataset.idx) === q.answer) === ok); b.click(); document.querySelector("#q-body .q-go").click(); const c = document.querySelector("#q-fb .combo"); return c ? c.textContent : ""; }, ok);
   assert.deepEqual([await ans(true), await ans(true), await ans(true)], ["", "2問連続", "3問連続！"]); assert.equal(await ans(false), "", "責める表示は出さない"); assert.equal(await ans(true), "");
   const st = await page.evaluate(() => { const S = window.Store, s = S.load(); S.queueLog({ logId: "x", fields: "{}" }); return { combo: s.combo, best: s.comboBest, solved: s.solved, f: JSON.parse(s.queue[s.queue.length - 1].fields) }; });
   assert.equal(st.combo, 1); assert.equal(st.best, 3); assert.equal(st.solved, 5); assert.equal(st.f._c, 3); assert.equal(st.f._d.length, 1);
+});
+
+test("iPhone の振動：正解の答えのときだけ、見えないスイッチが回答ボタンに重なる。1回のタップで1回だけ答える。受け取るボタンも同じ", { timeout: 60000 }, async t => {
+  const s = await start(); s.props.SELF_REGISTER = "1";
+  let browser; t.after(async () => { if (browser) await browser.close(); await s.close(); }); browser = await chromium.launch({ channel: "chrome", headless: true }); // 起動に失敗してもサーバーは閉じる（閉じないとテストが終わらない）
+  const page = await browser.newPage({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true }), errs = []; page.on("pageerror", e => errs.push(e.message));
+  await page.addInitScript(() => { Object.defineProperty(HTMLInputElement.prototype, "switch", { value: false, configurable: true }); ["prologue", "cast"].forEach(k => localStorage.setItem("kirimori_seen_" + k, "1")); });
+  await page.goto(s.url); await page.fill("#name-input", "goro@example.com"); await page.fill("#pin-input", "12345678"); await page.click("#name-go"); await page.waitForSelector("#track.active");
+  const pick = ok => page.evaluate(ok => { const K = window.KichoDojo, q = K.Q.find(x => x.id.startsWith("qr1-") && x.type === "mc"); K.showQuestion(q.id); [...document.querySelectorAll("#q-body .choice")].find(x => (Number(x.dataset.idx) === q.answer) === ok).click(); }, ok);
+  const tap = async () => { await page.locator(".q-go").scrollIntoViewIfNeeded(); const b = await page.locator(".q-go").boundingBox(), x = b.x + b.width / 4, y = b.y + b.height / 2; const on = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest(".hp"), [x, y]); await page.touchscreen.tap(x, y); await page.waitForSelector("#q-fb .ttl"); return on; };
+  await pick(true); assert.equal(await tap(), true, "正解：スイッチの上をさわる"); assert.equal(await page.evaluate(() => window.Store.load().solved), 1, "1回だけ答える");
+  await pick(false); assert.equal(await tap(), false, "不正解：震えない"); assert.equal(await page.evaluate(() => window.Store.load().solved), 2);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(errs, []);
 });

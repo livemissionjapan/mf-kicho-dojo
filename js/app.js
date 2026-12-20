@@ -835,10 +835,11 @@
     const go = el("button", "btn block q-go", "この答えで回答する"); go.type = "button"; go.disabled = true;
     bs.forEach(b => { b.setAttribute("aria-pressed", "false"); b.addEventListener("click", () => {
       if (current.answered) return; picked = Number(b.dataset.idx); go.disabled = false;
+      const hp = $(".hp", box); if (hp) hp.hidden = picked !== q.answer; // iPhone の振動は、正解のときだけ
       bs.forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", String(x === b)); });
     }); });
     go.addEventListener("click", () => { if (current.answered || picked == null) return; go.disabled = true; lockChoices(g, picked, q.answer); finishQuestion(q, picked === q.answer, "", picked); });
-    box.append(g, go);
+    box.append(g, haptic(go));
   }
   function lockChoices(g, picked, answer) {
     g.querySelectorAll(".choice").forEach((b, k) => { const idx = b.dataset.idx != null ? Number(b.dataset.idx) : k; b.disabled = true; b.classList.remove("sel"); if (idx === answer) b.classList.add("correct"); else if (idx === picked) b.classList.add("wrong"); });
@@ -1177,11 +1178,20 @@
       const x = items[i], last = i === items.length - 1;
       ov.innerHTML = `<div class="rv-box"><div class="rv-top">${esc(x.top)}</div><div class="rv-stage"><i class="rv-rays"></i><div class="rv-medal${x.img ? " img" : ""}">${x.face}</div></div><div class="rv-name">${esc(x.name)}</div>${items.length > 1 ? `<div class="rv-n">${i + 1} / ${items.length}</div>` : ""}<button class="btn block lg scene-skip rv-go" type="button">${last ? "受け取る" : "受け取って次へ"}</button></div>`;
       $(".rv-go", ov).addEventListener("click", () => { if (last) return close(); i++; draw(); });
-      $(".rv-go", ov).focus({ preventScroll: true }); confetti(); buzz([30, 60, 60]);
+      haptic($(".rv-go", ov)); $(".rv-go", ov).focus({ preventScroll: true }); confetti(); buzz([30, 60, 60]);
     };
     document.addEventListener("keydown", onKey); sceneOpened(close); draw();
   }
-  const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { } }; // 対応するスマホだけ、軽く震える
+  const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { } }; // Android など、振動の命令に対応するスマホ
+  /* iPhone は振動の命令に対応していない。かわりに、指がスイッチ部品に直接ふれると軽く1回震えるので、ボタンの上に見えないスイッチを重ねる（iOS 17.4〜）。
+   * 対応しない端末ではボタンをそのまま返す。押したあとの処理は、切り替えが終わってから行う（途中で画面を描き直すと震えない） */
+  function haptic(btn) {
+    if (!("switch" in HTMLInputElement.prototype) || !(navigator.maxTouchPoints > 0)) return btn;
+    const w = el("div", "hp-w"), l = el("label", "hp", '<input type="checkbox" switch tabindex="-1">'); l.setAttribute("aria-hidden", "true");
+    if (btn.parentNode) btn.replaceWith(w);
+    $("input", l).addEventListener("change", () => setTimeout(() => btn.click(), 0));
+    w.append(btn, l); return w;
+  }
 
   /* 検証用フック */
   window.KichoDojo = { flowTable, playProlog, playPerson, rewardsOf, seen, stagesOf: chId => stagesFlat.filter(x => x.chapter.id === chId).map(x => x.id), qField, diagQuestions, showCast, answerText, rightRaw, startReview, showMarkList, playScene, storyOf, relogin, renderMyPage, showQuestion, startStage, startDiag, startExam, startCheck, levelResult, openChapter, renderDiagram, renderHome, setCrumb, chaptersOf, trackOf, get current() { return current; }, stagesFlat, qByStage, Q };

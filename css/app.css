@@ -676,3 +676,15 @@ body{line-height:1.7}
 @media (max-width:359px){.rw-grid.five{grid-template-columns:repeat(4,minmax(0,1fr))}} /* 幅320のスマホで、バッジの下の文字が切れないように */
 /* iPhone の振動：ボタンの上に重ねる、見えないスイッチ */
 .hp-w{position:relative}.hp{position:absolute;inset:0;z-index:1;overflow:hidden;opacity:0;cursor:pointer}.hp[hidden],.btn:disabled + .hp{display:none}.hp input{width:100%;height:100%;margin:0}
+/* 計算の順番と、量の割合の図（解説の calc）・用語のひとこと */
+.calc{margin:10px 0;padding:12px;border-radius:10px;background:var(--card)}
+.calc-term{margin:8px 0;padding:8px 12px;border-radius:8px;background:var(--accent-soft);font-size:15px;line-height:1.6}.calc-term b{margin-right:10px;color:var(--accent)}
+.calc .calc-term{margin-top:0}
+.calc-bar{margin:0 0 12px;font-size:14px}.calc-bar>div{display:flex;margin-top:4px;border-radius:6px;overflow:hidden}
+.calc-bar i{box-sizing:border-box;padding:9px 4px;background:var(--accent);color:var(--card);font-style:normal;font-weight:700;text-align:center;white-space:nowrap}
+.calc-bar i.off{background:var(--line);color:var(--ink)}
+.calc ol{margin:0;padding:0;list-style:none}.calc li{padding:8px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.calc li>span{display:block}.calc-f{font-size:16px;font-variant-numeric:tabular-nums}.calc-f b{white-space:nowrap}
+#q-meta{scroll-margin-top:76px}
+@media (max-width:359px){.calc{padding:10px 8px}.calc-bar i{font-size:12px;padding:9px 1px}}
+.exp{overflow-wrap:anywhere} /* 長い式も、幅320のスマホで折り返す */

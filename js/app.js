@@ -17,6 +17,9 @@
   const flowTable = rows => `<table class="flowt"><thead><tr><th>起きたこと</th><th class="num">増減</th><th class="num">ここまで</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r.label)}</b><small>${esc(r.why)}</small></td><td class="num">${esc(r.diff)}</td><td class="num"><b>${esc(r.left)}</b></td></tr>`).join("")}</tbody></table>`;
   /* 表のある解説は「答え → 表 → くわしい説明」の順に出す */
   const expWithFlow = q => { const [head, ...rest] = String(q.explanation || "").split(/\n+/); return expHtml(head) + flowTable(q.flow) + expHtml(rest.join("\n")); };
+  /* 計算の順番つきの解説。calc: { term, bars: [{ label, parts: [{ w, text, off }] }], steps: [[見出し, 式, 答え]] }。w は幅（%）、off は使えない分 */
+  const calcFig = c => `<div class="calc">${c.term ? `<p class="calc-term"><b>${esc(c.term[0])}</b>${esc(c.term[1])}</p>` : ""}${(c.bars || []).map(b => `<div class="calc-bar"><span>${esc(b.label)}</span><div>${b.parts.map(p => `<i class="${p.off ? "off" : ""}" style="width:${Number(p.w)}%">${esc(p.text)}</i>`).join("")}</div></div>`).join("")}<ol>${c.steps.map(([h, f, a]) => `<li><span>${esc(h)}</span><span class="calc-f">${esc(f)} ＝ <b>${esc(a)}</b></span></li>`).join("")}</ol></div>`;
+  const expWithCalc = q => { const [head, ...rest] = String(q.explanation || "").split(/\n+/); return expHtml(head) + calcFig(q.calc) + expHtml(rest.join("\n")); };
   /* 道（トラック）：経理＝C.chapters、飲食店の数字＝window.INSHOKU.chapters（track:"inshoku"）。財務は js/finance.js */
   const INS = window.INSHOKU || { chapters: [], fields: [] };
   /* 追加の道：{ track, name, intro, fields, chapters }。飲食店の数字・資金繰り・財務 */
@@ -684,11 +687,13 @@
     if (q.phase && q.ask) {
       box.appendChild(el("div","stem lp-ask",`<span class="lp-question-label">問い</span><span>${esc(q.ask)}</span>`));
     } else box.appendChild(el("div", "stem", esc(q.ask || q.stem)));
+    if (q.term) box.insertAdjacentHTML("beforeend", `<p class="calc-term"><b>${esc(q.term[0])}</b>${esc(q.term[1])}</p>`); // 用語のひとこと（答えが分かってしまう問題には付けない）
     $("#q-fb").innerHTML = ""; $("#q-fb").className = "";
     $("#q-next").style.display = "none";
     if (q.phase && !current.stage?.isCheck && (q.phase!=="C" || current.kind==="review")) box.insertAdjacentHTML("beforeend",LP.hint(q));
     if (isPath(current.stage) && current.i>0) window.scrollTo({top:0});
     const r = renderers[q.type]; if (r) r(q, box); else box.appendChild(el("p", "muted", "未対応の問題タイプ: " + esc(q.type)));
+    if (!isPath(current.stage) && current.i > 0) $("#q-meta").scrollIntoView({ block: "start" }); // 次の問題へ：前の問題の下のほうが見えたままにしない（選択肢を並べ終えてから動かす）
   }
   /* 答えの文字：管理者が「どれを選んで間違えたか」を見るため。正解は answerText(q, 正解の raw) */
   function answerText(q, raw) {
@@ -713,7 +718,7 @@
     Store.answered(q.id, ok);
     const fk = qField(q), fv = current.fields[fk] || { c: 0, t: 0 }; fv.t++; if (ok) fv.c++; current.fields[fk] = fv;
     const fb = $("#q-fb"); fb.className = "fb " + (ok ? "good" : "bad");
-    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${ok ? comboTag() : ""}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? (q.flow ? "" : LP.chart(LP.find(q.guide).unit)) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${q.flow ? expWithFlow(q) : expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
+    fb.innerHTML = `<div class="ttl">${ok ? "正解！" : "惜しい"}${ok ? comboTag() : ""}${detail ? "　<span class='muted' style='font-weight:400'>" + esc(detail) + "</span>" : ""}</div>${q.phase ? LP.feedback(q,ok) : (q.guide ? (q.flow ? "" : LP.chart(LP.find(q.guide).unit)) : pic("e-" + (q.img || q.id), "explain")) + `<div class="exp">${q.calc ? expWithCalc(q) : q.flow ? expWithFlow(q) : expHtml(q.explanation)}</div>`}${q.voice && q.voice.line ? talkHtml([q.voice], anyStory(), "voice") : ""}
       <div class="row" style="margin-top:8px"><span class="src">${esc(q.source || "")}</span></div>
       <div class="markbtns"><span class="muted">${ok ? "たまたま当たった・自信がないときも" : "あとで見直す印"}：</span>${(() => { const on = Store.isHard(q.id) && current.hard.includes(q.id); return `<button class="hardbtn${on ? " on" : ""}" data-mark="hard" type="button" aria-pressed="${on}">${on ? "✓ " : ""}${MARK.hard.label}</button>`; })()}</div>`;
     fb.querySelectorAll("[data-mark]").forEach(b => b.addEventListener("click", () => {

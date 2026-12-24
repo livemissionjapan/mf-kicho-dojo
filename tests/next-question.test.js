@@ -16,10 +16,10 @@ test("次の問題へ：問題の頭が見える／計算の順番・用語の�
       const m = await page.evaluate(() => ({ top: document.querySelector("#q-meta").getBoundingClientRect().top, head: document.querySelector("header.top").getBoundingClientRect().bottom }));
       assert.ok(m.top >= m.head - 1 && m.top < 200, `幅${width} ${k + 2}問目の頭：${JSON.stringify(m)}`);
     }
-    for (const [id, steps, term] of [["qr2-4-a", 2, 0], ["qr2-check-g", 3, 0], ["qr2-check-h", 4, 1], ["qm2-2-c", 3, 0]]) {
+    for (const [id, steps, term] of [["qr2-4-a", 2, 0], ["qr2-check-g", 3, 0], ["qr2-check-h", 4, 1], ["qm2-2-c", 3, 0], ["qr1-3-b", 0, 1], ["qh1-2-a", 0, 0]]) {
       await page.evaluate(id => KichoDojo.showQuestion(id), id);
       assert.equal(await page.locator("#q-body .calc-term").count(), term, id + " 問題文の用語");
-      await answer(); assert.equal(await page.locator("#q-fb .calc li").count(), steps, id);
+      await answer(); assert.equal(await page.locator("#q-fb .calc li").count(), steps, id); if (id === "qh1-2-a") assert.match(await page.textContent("#q-fb .calc-term"), /仕入れと材料費/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".calc-bar i")].every(e => e.scrollWidth <= e.clientWidth + 1)), `はみ出さない：${id} 幅${width}`);
     }
     await page.close();

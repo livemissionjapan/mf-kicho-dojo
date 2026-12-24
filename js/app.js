@@ -18,7 +18,7 @@
   /* 表のある解説は「答え → 表 → くわしい説明」の順に出す */
   const expWithFlow = q => { const [head, ...rest] = String(q.explanation || "").split(/\n+/); return expHtml(head) + flowTable(q.flow) + expHtml(rest.join("\n")); };
   /* 計算の順番つきの解説。calc: { term, bars: [{ label, parts: [{ w, text, off }] }], steps: [[見出し, 式, 答え]] }。w は幅（%）、off は使えない分 */
-  const calcFig = c => `<div class="calc">${c.term ? `<p class="calc-term"><b>${esc(c.term[0])}</b>${esc(c.term[1])}</p>` : ""}${(c.bars || []).map(b => `<div class="calc-bar"><span>${esc(b.label)}</span><div>${b.parts.map(p => `<i class="${p.off ? "off" : ""}" style="width:${Number(p.w)}%">${esc(p.text)}</i>`).join("")}</div></div>`).join("")}<ol>${c.steps.map(([h, f, a]) => `<li><span>${esc(h)}</span><span class="calc-f">${esc(f)} ＝ <b>${esc(a)}</b></span></li>`).join("")}</ol></div>`;
+  const calcFig = c => `<div class="calc">${c.term ? `<p class="calc-term"><b>${esc(c.term[0])}</b>${esc(c.term[1])}</p>` : ""}${(c.bars || []).map(b => `<div class="calc-bar"><span>${esc(b.label)}</span><div>${b.parts.map(p => `<i class="${p.off ? "off" : ""}" style="width:${Number(p.w)}%">${esc(p.text)}</i>`).join("")}</div></div>`).join("")}${c.steps ? `<ol>${c.steps.map(([h, f, a]) => `<li><span>${esc(h)}</span><span class="calc-f">${esc(f)} ＝ <b>${esc(a)}</b></span></li>`).join("")}</ol>` : ""}</div>`;
   const expWithCalc = q => { const [head, ...rest] = String(q.explanation || "").split(/\n+/); return expHtml(head) + calcFig(q.calc) + expHtml(rest.join("\n")); };
   /* 道（トラック）：経理＝C.chapters、飲食店の数字＝window.INSHOKU.chapters（track:"inshoku"）。財務は js/finance.js */
   const INS = window.INSHOKU || { chapters: [], fields: [] };
